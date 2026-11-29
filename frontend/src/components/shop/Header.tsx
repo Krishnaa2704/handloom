@@ -18,6 +18,16 @@ export function Header({ categories, materials }: { categories: Category[]; mate
   const { items } = useWishlist();
   const [menu, setMenu] = useState(false);
   const [mobile, setMobile] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  // On the homepage the header floats over the showroom until the visitor scrolls.
+  const overlay = pathname === "/" && !scrolled && !mobile;
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 60);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   useEffect(() => {
     const close = (e: KeyboardEvent) => e.key === "Escape" && (setMenu(false), setMobile(false));
@@ -31,26 +41,38 @@ export function Header({ categories, materials }: { categories: Category[]; mate
   };
 
   return (
-    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur" key={pathname}>
-      <p className="bg-ink px-4 py-1.5 text-center text-sm text-white/90">
-        Have a question about a saree? Ask us on WhatsApp before you decide.
-      </p>
-      <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3 lg:gap-8">
+    <header
+      className={`${pathname === "/" ? "fixed inset-x-0" : "sticky"} top-0 z-40 text-white transition-colors duration-300 ${overlay ? "bg-transparent" : "bg-ink shadow-md"}`}
+      key={pathname}
+    >
+      {!overlay && pathname !== "/" && (
+        <p className="bg-rani-dark px-4 py-1.5 text-center text-sm text-white/90">
+          Have a question about a saree? Ask us on WhatsApp before you decide.
+        </p>
+      )}
+      <div className={`mx-auto flex max-w-7xl items-center gap-3 px-4 lg:gap-6 ${overlay ? "py-4" : "py-2.5"}`}>
         <button
-          className="grid h-10 w-10 place-items-center rounded-md lg:hidden"
+          className={`grid h-10 w-10 place-items-center rounded-full lg:hidden ${overlay ? "bg-ink/50 ring-1 ring-zari/50 backdrop-blur" : ""}`}
           onClick={() => setMobile((v) => !v)}
           aria-expanded={mobile}
           aria-label="Menu"
         >
           <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
         </button>
-        <Link href="/" className="display text-[1.9rem] leading-none text-ink" onClick={closeAll}>
+        <Link
+          href="/"
+          className="display rounded-md bg-ink/85 px-3 py-1.5 text-[1.7rem] leading-none text-zari-light ring-1 ring-zari/50"
+          onClick={closeAll}
+        >
           Handlooms
         </Link>
-        <nav className="hidden items-center gap-6 lg:flex" aria-label="Main">
+        <nav
+          className={`hidden items-center gap-6 lg:flex ${overlay ? "rounded-full bg-ink/45 px-6 py-1 ring-1 ring-zari/40 backdrop-blur-md" : ""}`}
+          aria-label="Main"
+        >
           <div className="relative" onMouseLeave={() => setMenu(false)}>
             <button
-              className="py-2 font-medium hover:text-rani"
+              className="py-2 font-medium hover:text-zari-light"
               aria-expanded={menu}
               onClick={() => setMenu((v) => !v)}
               onMouseEnter={() => setMenu(true)}
@@ -58,7 +80,7 @@ export function Header({ categories, materials }: { categories: Category[]; mate
               Sarees
             </button>
             {menu && (
-              <div className="absolute left-0 top-full z-40 grid w-[640px] grid-cols-3 gap-6 rounded-b-lg border border-line bg-white p-6 shadow-xl">
+              <div className="absolute left-0 top-full z-40 grid w-[640px] grid-cols-3 gap-6 rounded-lg border border-line bg-paper p-6 text-ink shadow-xl">
                 <div>
                   <p className="mb-2 text-sm font-semibold text-muted">By weave</p>
                   <ul className="space-y-1.5">
@@ -87,26 +109,30 @@ export function Header({ categories, materials }: { categories: Category[]; mate
               </div>
             )}
           </div>
-          <Link href="/collections" className="font-medium hover:text-rani">Weaves</Link>
-          <Link href="/sarees?sort=newest" className="font-medium hover:text-rani">New arrivals</Link>
-          <Link href="/about" className="font-medium hover:text-rani">How we work</Link>
-          <Link href="/contact" className="font-medium hover:text-rani">Contact</Link>
+          <Link href="/collections" className="font-medium hover:text-zari-light">Weaves</Link>
+          <Link href="/sarees?sort=newest" className="font-medium hover:text-zari-light">New arrivals</Link>
+          <Link href="/about" className="font-medium hover:text-zari-light">How we work</Link>
+          <Link href="/contact" className="font-medium hover:text-zari-light">Contact</Link>
         </nav>
-        <div className="ml-auto hidden w-72 md:block">
+        <div className={`ml-auto hidden w-72 text-ink md:block ${overlay ? "rounded-full ring-1 ring-zari/40" : ""}`}>
           <SearchBox />
         </div>
-        <Link href="/wishlist" className="relative ml-auto grid h-10 w-10 place-items-center md:ml-0" aria-label={`Wishlist, ${items.length} saved`}>
+        <Link
+          href="/wishlist"
+          className={`relative ml-auto grid h-10 w-10 place-items-center rounded-full md:ml-0 ${overlay ? "bg-ink/50 ring-1 ring-zari/50 backdrop-blur" : ""}`}
+          aria-label={`Wishlist and enquiry basket, ${items.length} saved`}
+        >
           <Heart filled={items.length > 0} />
           {items.length > 0 && (
-            <span className="absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-rani px-1 text-xs font-semibold text-white">
+            <span className="absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-zari px-1 text-xs font-semibold text-ink">
               {items.length}
             </span>
           )}
         </Link>
       </div>
-      <WovenBorder className="!h-2.5" />
+      {!overlay && <WovenBorder className="!h-2.5" />}
       {mobile && (
-        <div className="max-h-[75vh] overflow-y-auto border-b border-line bg-white px-4 pb-6 pt-4 lg:hidden">
+        <div className="max-h-[75vh] overflow-y-auto border-b border-line bg-paper px-4 pb-6 pt-4 text-ink lg:hidden">
           <SearchBox onDone={closeAll} />
           <p className="mt-5 text-sm font-semibold text-muted">Weaves</p>
           <ul className="mt-2 grid grid-cols-2 gap-2">

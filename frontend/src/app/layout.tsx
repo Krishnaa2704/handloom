@@ -26,7 +26,7 @@ export const metadata: Metadata = {
     "Kanjivaram, Banarasi, Pochampally ikat, Jamdani and more. Every saree is checked before it is listed; enquire by form or WhatsApp.",
 };
 
-export const viewport: Viewport = { themeColor: "#15183a" };
+export const viewport: Viewport = { themeColor: "#2a0b0e" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

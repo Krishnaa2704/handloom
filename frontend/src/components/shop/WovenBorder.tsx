@@ -1,8 +1,8 @@
 /** The signature band: a zari temple border, drawn in SVG so it tiles at any width. */
 export function WovenBorder({
-  ground = "#15183a",
+  ground = "#2a0b0e",
   zari = "#b8913a",
-  accent = "#c2185b",
+  accent = "#8e1f2d",
   className = "",
 }: {
   ground?: string;

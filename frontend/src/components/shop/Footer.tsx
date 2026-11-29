@@ -8,7 +8,7 @@ import { WovenBorder } from "./WovenBorder";
 export function Footer({ categories, site }: { categories: Category[]; site: SiteInfo | null }) {
   return (
     <footer className="mt-24 bg-ink text-white">
-      <WovenBorder ground="#15183a" />
+      <WovenBorder ground="#2a0b0e" />
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 md:grid-cols-2 lg:grid-cols-4">
         <div className="lg:col-span-1">
           <p className="display text-3xl">Handlooms</p>
