@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+venv/
+.venv/
+
+# Secrets and local config
+backend/.env
+*.pem
+*service-account*.json
+
+# Uploaded and generated media
+backend/uploads/
+
+# Firebase emulator
+firebase/node_modules/
+firebase/data/
+firebase-debug.log
+firebase-export-*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Additional exclusions
+node_modules/
+.next/
+.env
+.env.*
+!.env.example
+.aava/

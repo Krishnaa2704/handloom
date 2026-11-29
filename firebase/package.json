@@ -1,0 +1,12 @@
+{
+  "name": "handlooms-auth-emulator",
+  "private": true,
+  "description": "Local Firebase Authentication emulator for Handlooms (no Google account or Java needed)",
+  "scripts": {
+    "start": "node start.js",
+    "start:fresh": "firebase emulators:start --only auth --project demo-handlooms"
+  },
+  "devDependencies": {
+    "firebase-tools": "15.30.1"
+  }
+}

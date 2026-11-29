@@ -1,0 +1,30 @@
+"""Import every model so Alembic and SQLAlchemy see the full schema."""
+from .ai import AIGenerationJob, AIGenerationOutput
+from .audit import AuditLog
+from .catalog import Category, Color, Material, Tag
+from .engagement import Enquiry, EnquiryItem, NewsletterSubscriber
+from .product import Product, ProductImage, ProductVariant, product_secondary_colors, product_tags
+from .user import Role, User, user_roles
+from .workflow import ProductReview
+
+__all__ = [
+    "AIGenerationJob",
+    "AIGenerationOutput",
+    "AuditLog",
+    "Category",
+    "Color",
+    "Enquiry",
+    "EnquiryItem",
+    "Material",
+    "NewsletterSubscriber",
+    "Product",
+    "ProductImage",
+    "ProductReview",
+    "ProductVariant",
+    "Role",
+    "Tag",
+    "User",
+    "product_secondary_colors",
+    "product_tags",
+    "user_roles",
+]

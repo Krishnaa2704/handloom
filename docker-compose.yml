@@ -1,0 +1,81 @@
+# One command runs everything:  docker compose up --build
+# Store: http://localhost:3000   Staff console: http://localhost:3000/admin
+# API docs: http://localhost:8000/docs
+#
+# For local development with hot reload, start only the services you need:
+#   docker compose up -d db firebase
+name: handlooms
+
+services:
+  db:
+    image: postgres:15
+    container_name: handlooms_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: handlooms
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/create-test-db.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d handlooms"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  firebase:
+    build: ./firebase
+    container_name: handlooms-auth-emulator
+    restart: unless-stopped
+    ports:
+      - "9099:9099"
+    volumes:
+      - authdata:/emulator/data
+
+  backend:
+    build: ./backend
+    container_name: handlooms-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      firebase:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: development
+      DATABASE_URL: postgresql+psycopg2://postgres:postgres@db:5432/handlooms
+      CORS_ORIGINS: http://localhost:3000
+      FIREBASE_PROJECT_ID: demo-handlooms
+      FIREBASE_AUTH_EMULATOR_HOST: firebase:9099
+      MEDIA_ROOT: /app/uploads
+      MEDIA_SIGNING_SECRET: docker-dev-secret-change-me-please
+      AI_PROVIDER: mock
+    ports:
+      - "8000:8000"
+    volumes:
+      - uploads:/app/uploads
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        BACKEND_INTERNAL_URL: http://backend:8000
+        NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_URL: http://localhost:9099
+    container_name: handlooms-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      BACKEND_INTERNAL_URL: http://backend:8000
+    ports:
+      - "3000:3000"
+
+volumes:
+  # Same volume name as the original prototype, so existing data is kept.
+  postgres_data:
+  uploads:
+  authdata:

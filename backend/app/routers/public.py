@@ -1,0 +1,174 @@
+"""Public storefront API. Only published products and approved images are exposed."""
+from decimal import Decimal
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import FileResponse
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from ..core.config import get_settings
+from ..core.enums import ImageStatus, ProductStatus as S
+from ..core.errors import not_found
+from ..core.ratelimit import client_ip, limiter
+from ..core.storage import get_storage, public_media_path, verify_signature
+from ..database import get_db
+from ..models import Product, ProductImage
+from ..schemas.catalog import CategoryWithCount, ColorOut, Facets, MaterialOut
+from ..schemas.common import Message, Page
+from ..schemas.engagement import EnquiryCreate, EnquiryCreated, NewsletterIn, SiteInfo
+from ..schemas.product import ProductCard, ProductDetail, SearchSuggestion
+from ..services import catalog as catalog_svc
+from ..services import enquiries as enquiry_svc
+from ..services import products as product_svc
+from ..services.serializers import product_card, product_detail, public_images
+
+router = APIRouter(tags=["Storefront"])
+
+SortParam = Literal["newest", "price_asc", "price_desc", "featured", "name"]
+
+
+def _list(db, page, page_size, sort, **filters) -> Page[ProductCard]:
+    stmt = product_svc.public_query(**filters)
+    rows, total = product_svc.paginate(db, stmt, page, page_size, product_svc.SORTS[sort])
+    return Page[ProductCard](
+        items=[product_card(p) for p in rows], total=total, page=page, page_size=page_size,
+        pages=product_svc.pages(total, page_size),
+    )
+
+
+@router.get("/products", response_model=Page[ProductCard])
+@router.get("/products/", response_model=Page[ProductCard], include_in_schema=False)
+def list_products(
+    q: str | None = Query(None, max_length=100, description="Search text"),
+    category: str | None = Query(None, description="Comma-separated category slugs"),
+    material: str | None = Query(None, description="Comma-separated material slugs"),
+    color: str | None = Query(None, description="Comma-separated colour slugs"),
+    occasion: str | None = Query(None),
+    availability: str | None = Query(None, description="in_stock, made_to_order, out_of_stock"),
+    min_price: Decimal | None = Query(None, ge=0),
+    max_price: Decimal | None = Query(None, ge=0),
+    featured: bool | None = None,
+    sort: SortParam = "newest",
+    page: int = Query(1, ge=1, le=10000),
+    page_size: int = Query(12, ge=1, le=60),
+    db: Session = Depends(get_db),
+):
+    return _list(
+        db, page, page_size, sort, q=q, category=category, material=material, color=color,
+        occasion=occasion, availability=availability, min_price=min_price, max_price=max_price, featured=featured,
+    )
+
+
+@router.get("/search", response_model=Page[ProductCard])
+def search(
+    q: str = Query(..., min_length=1, max_length=100),
+    sort: SortParam = "featured",
+    page: int = Query(1, ge=1),
+    page_size: int = Query(12, ge=1, le=60),
+    db: Session = Depends(get_db),
+):
+    return _list(db, page, page_size, sort, q=q)
+
+
+@router.get("/products/facets", response_model=Facets)
+def product_facets(db: Session = Depends(get_db)):
+    return product_svc.facets(db)
+
+
+@router.get("/products/suggest", response_model=list[SearchSuggestion])
+def suggest(q: str = Query(..., min_length=2, max_length=100), db: Session = Depends(get_db)):
+    rows, _ = product_svc.paginate(db, product_svc.public_query(q=q), 1, 6, product_svc.SORTS["featured"])
+    out = []
+    for p in rows:
+        imgs = public_images(p)
+        out.append(SearchSuggestion(
+            name=p.name, slug=p.slug, price=float(p.price),
+            thumb_url=public_media_path(imgs[0].thumb_key) if imgs else None,
+            category=p.category.name if p.category else None,
+        ))
+    return out
+
+
+@router.get("/products/{slug_or_id}", response_model=ProductDetail)
+def get_product(slug_or_id: str, db: Session = Depends(get_db)):
+    return product_detail(product_svc.get_public_product(db, slug_or_id))
+
+
+@router.get("/products/{slug_or_id}/related", response_model=list[ProductCard])
+def related(slug_or_id: str, limit: int = Query(8, ge=1, le=16), db: Session = Depends(get_db)):
+    p = product_svc.get_public_product(db, slug_or_id)
+    return [product_card(r) for r in product_svc.related_products(db, p, limit)]
+
+
+@router.get("/categories", response_model=list[CategoryWithCount])
+def categories(db: Session = Depends(get_db)):
+    covers = product_svc.category_covers(db)
+    out = []
+    for c in catalog_svc.list_items(db, "categories", include_inactive=False):
+        count, key = covers.get(c.id, (0, None))
+        item = CategoryWithCount.model_validate(c)
+        item.product_count = count
+        item.cover_url = public_media_path(key) if key else None
+        out.append(item)
+    return out
+
+
+@router.get("/categories/{slug}", response_model=CategoryWithCount)
+def category(slug: str, db: Session = Depends(get_db)):
+    for c in categories(db):
+        if c.slug == slug:
+            return c
+    raise not_found("Collection")
+
+
+@router.get("/materials", response_model=list[MaterialOut])
+def materials(db: Session = Depends(get_db)):
+    return catalog_svc.list_items(db, "materials", include_inactive=False)
+
+
+@router.get("/colors", response_model=list[ColorOut])
+def colors(db: Session = Depends(get_db)):
+    return catalog_svc.list_items(db, "colors", include_inactive=False)
+
+
+@router.get("/site", response_model=SiteInfo)
+def site_info():
+    s = get_settings()
+    return SiteInfo(whatsapp_number=s.whatsapp_number, store_email=s.store_email,
+                    store_phone=s.store_phone, store_address=s.store_address)
+
+
+@router.post("/enquiries", response_model=EnquiryCreated, status_code=201)
+def create_enquiry(data: EnquiryCreate, request: Request, db: Session = Depends(get_db)):
+    limiter.check(f"enquiry:{client_ip(request)}", get_settings().rate_limit_enquiries_per_hour, 3600)
+    if data.website:  # honeypot tripped: pretend success, store nothing
+        return EnquiryCreated(id=0)
+    e, url = enquiry_svc.create_enquiry(db, data)
+    return EnquiryCreated(id=e.id, whatsapp_url=url)
+
+
+@router.post("/newsletter", response_model=Message, status_code=201)
+def newsletter(data: NewsletterIn, request: Request, db: Session = Depends(get_db)):
+    limiter.check(f"newsletter:{client_ip(request)}", 5, 3600)
+    if not data.website:
+        enquiry_svc.subscribe(db, str(data.email))
+    return Message(message="You're subscribed")
+
+
+@router.get("/media/{key}", include_in_schema=False)
+def media(key: str, exp: int | None = None, sig: str | None = None, db: Session = Depends(get_db)):
+    storage = get_storage()
+    path = storage.path_for(key)  # validates the key format
+    img = db.scalar(select(ProductImage).where(or_(ProductImage.storage_key == key, ProductImage.thumb_key == key)))
+    if img is None or not path.exists():
+        raise not_found("File")
+    product = db.get(Product, img.product_id)
+    is_public = img.status == ImageStatus.APPROVED and product is not None and product.status == S.PUBLISHED
+    if is_public:
+        cache = "public, max-age=86400"
+    elif verify_signature(key, exp, sig):
+        cache = "private, max-age=600"
+    else:
+        raise not_found("File")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": cache, "X-Content-Type-Options": "nosniff"})

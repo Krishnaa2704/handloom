@@ -1,0 +1,99 @@
+"use client";
+
+import { useState } from "react";
+
+import { api, ApiError } from "@/lib/api";
+
+type Item = { product_id: number; variant_id?: number | null };
+
+export function EnquiryForm({
+  items,
+  intro,
+  onSent,
+  compact = false,
+}: {
+  items: Item[];
+  intro?: string;
+  onSent?: () => void;
+  compact?: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  if (done !== null) {
+    return (
+      <div role="status" className="rounded-lg border border-parrot/40 bg-parrot/5 p-5">
+        <p className="font-semibold text-parrot">Enquiry sent</p>
+        <p className="mt-1 text-muted">We&rsquo;ll reply within one working day. Your reference is ENQ-{done}.</p>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        setBusy(true);
+        setError(null);
+        setFieldErrors({});
+        try {
+          const res = await api<{ id: number }>("/enquiries", {
+            body: {
+              channel: "form",
+              name: f.get("name"),
+              email: f.get("email") || null,
+              phone: f.get("phone") || null,
+              city: f.get("city") || null,
+              message: f.get("message") || null,
+              website: f.get("website") || null,
+              items,
+            },
+          });
+          setDone(res.id);
+          onSent?.();
+        } catch (err) {
+          if (err instanceof ApiError) {
+            const fe: Record<string, string> = {};
+            err.fieldErrors.forEach((d) => (fe[d.field || "form"] = d.message.replace(/^Value error, /, "")));
+            setFieldErrors(fe);
+            setError(fe.form ?? err.message);
+          } else setError("Couldn't send your enquiry. Try again.");
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {intro && <p className="text-muted">{intro}</p>}
+      <div className={`grid gap-3 ${compact ? "" : "sm:grid-cols-2"}`}>
+        <Input name="name" label="Your name" required error={fieldErrors.name} autoComplete="name" />
+        <Input name="city" label="City (optional)" autoComplete="address-level2" />
+        <Input name="email" type="email" label="Email" error={fieldErrors.email} autoComplete="email" />
+        <Input name="phone" type="tel" label="Phone" error={fieldErrors.phone} autoComplete="tel" />
+      </div>
+      <p className="text-sm text-muted">Add an email or a phone number, whichever you prefer.</p>
+      <label className="block">
+        <span className="text-sm font-medium">Message</span>
+        <textarea name="message" rows={compact ? 3 : 4} maxLength={2000} className="field-input mt-1" placeholder="Blouse stitching, delivery date, colour questions…" />
+      </label>
+      <input type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
+      {error && <p role="alert" className="text-sm text-rani">{error}</p>}
+      <button disabled={busy} className="w-full rounded-md bg-ink px-6 py-3 font-semibold text-white hover:bg-neel disabled:opacity-60">
+        {busy ? "Sending…" : "Send enquiry"}
+      </button>
+    </form>
+  );
+}
+
+function Input({ label, error, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string }) {
+  return (
+    <label className="block">
+      <span className="text-sm font-medium">{label}</span>
+      <input {...props} aria-invalid={!!error} className="field-input mt-1" />
+      {error && <span className="text-sm text-rani">{error}</span>}
+    </label>
+  );
+}
