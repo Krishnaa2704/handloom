@@ -48,7 +48,7 @@ Then Phase 6 (inventory locations, movements, transfers).
   Migrations 0002 and 0003 checked against pre-existing rows, including downgrade and re-upgrade.
   Browser-checked: homepage at 393 px and 1366 px; wholesale basket submission and idempotent replay.
 - Not done: Playwright suite in the repo, Docker Compose run, automated timeout test.
-- **Blocker:** push to GitHub refused (403): the Claude GitHub App has no access to `Krishnaa2704/handloom`.
+- Pushed to `origin/claude/nifty-galileo-y2qtx1` after the Claude GitHub App was given access to the repository.
 
 ### 2026-11-29 · Claude · Phase 1 audit
 
