@@ -64,9 +64,20 @@ class EnquiryChannel(StrEnum):
 
 
 class EnquiryStatus(StrEnum):
+    # WhatsApp: the customer clicked through. We can't know a message was sent.
+    INITIATED = "initiated"
+    # Website form submitted (or a WhatsApp chat confirmed by staff).
     NEW = "new"
     CONTACTED = "contacted"
+    QUOTED = "quoted"
+    CONVERTED = "converted"
     CLOSED = "closed"
+    SPAM = "spam"
+
+
+class EnquiryType(StrEnum):
+    RETAIL = "retail"
+    WHOLESALE = "wholesale"
 
 
 def values(enum_cls) -> str:

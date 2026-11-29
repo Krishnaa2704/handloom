@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, Request, Response, UploadFile
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..ai import jobs as ai_jobs
@@ -23,7 +23,7 @@ from ..models import (
 from ..schemas.ai import AIJobCreate, AIJobOut, AIOutputOut, AIReject
 from ..schemas.catalog import CategoryIn, CategoryOut, ColorIn, ColorOut, MaterialIn, MaterialOut
 from ..schemas.common import Message, Page
-from ..schemas.engagement import EnquiryOut, EnquiryUpdate, NewsletterOut
+from ..schemas.engagement import EnquiryOut, EnquiryStatusName, EnquiryUpdate, NewsletterOut
 from ..schemas.product import (
     AssistResult,
     ImageReorder,
@@ -69,7 +69,7 @@ def dashboard(db: Session = Depends(get_db), current: CurrentUser = Admin):
         awaiting_review=by_status.get(S.SUBMITTED.value, 0) + by_status.get(S.UNDER_REVIEW.value, 0),
         ai_pending_review=db.scalar(select(func.count(AIGenerationOutput.id)).where(AIGenerationOutput.review_status == ImageStatus.PENDING.value)) or 0,
         ai_failed=db.scalar(select(func.count(AIGenerationJob.id)).where(AIGenerationJob.status == AIJobStatus.FAILED.value)) or 0,
-        new_enquiries=db.scalar(select(func.count(Enquiry.id)).where(Enquiry.status == EnquiryStatus.NEW.value)) or 0,
+        new_enquiries=db.scalar(select(func.count(Enquiry.id)).where(Enquiry.status.in_([EnquiryStatus.NEW.value, EnquiryStatus.INITIATED.value]))) or 0,
         enquiries_last_7_days=db.scalar(select(func.count(Enquiry.id)).where(Enquiry.created_at >= week_ago)) or 0,
         subscribers=db.scalar(select(func.count(NewsletterSubscriber.id)).where(NewsletterSubscriber.is_active.is_(True))) or 0,
         incomplete_published=incomplete,
@@ -301,8 +301,10 @@ def roles(db: Session = Depends(get_db), current: CurrentUser = Admin):
 # ---------------- enquiries & newsletter ----------------
 @router.get("/enquiries", response_model=Page[EnquiryOut])
 def enquiries(
-    status: Literal["new", "contacted", "closed"] | None = None,
+    status: EnquiryStatusName | None = None,
     channel: Literal["form", "whatsapp"] | None = None,
+    enquiry_type: Literal["retail", "wholesale"] | None = None,
+    q: str | None = Query(None, max_length=100, description="Reference, name, phone or email"),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -313,6 +315,12 @@ def enquiries(
         stmt = stmt.where(Enquiry.status == status)
     if channel:
         stmt = stmt.where(Enquiry.channel == channel)
+    if enquiry_type:
+        stmt = stmt.where(Enquiry.enquiry_type == enquiry_type)
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(or_(Enquiry.reference.ilike(like), Enquiry.name.ilike(like),
+                              Enquiry.phone.ilike(like), Enquiry.email.ilike(like), Enquiry.business_name.ilike(like)))
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = db.scalars(stmt.order_by(Enquiry.created_at.desc()).limit(page_size).offset((page - 1) * page_size)).unique().all()
     return Page[EnquiryOut](items=[enquiry_out(e) for e in rows], total=total, page=page, page_size=page_size,

@@ -2,7 +2,7 @@
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -142,12 +142,16 @@ def site_info():
 
 
 @router.post("/enquiries", response_model=EnquiryCreated, status_code=201)
-def create_enquiry(data: EnquiryCreate, request: Request, db: Session = Depends(get_db)):
-    limiter.check(f"enquiry:{client_ip(request)}", get_settings().rate_limit_enquiries_per_hour, 3600)
+def create_enquiry(data: EnquiryCreate, request: Request, response: Response, db: Session = Depends(get_db)):
     if data.website:  # honeypot tripped: pretend success, store nothing
         return EnquiryCreated(id=0)
-    e, url = enquiry_svc.create_enquiry(db, data)
-    return EnquiryCreated(id=e.id, whatsapp_url=url)
+    # A retry of an already-recorded enquiry is answered without using up the rate limit.
+    if enquiry_svc.find_by_idempotency_key(db, data.idempotency_key) is None:
+        limiter.check(f"enquiry:{client_ip(request)}", get_settings().rate_limit_enquiries_per_hour, 3600)
+    e, url, created = enquiry_svc.create_enquiry(db, data)
+    if not created:
+        response.status_code = 200
+    return EnquiryCreated(id=e.id, reference=e.reference, whatsapp_url=url)
 
 
 @router.post("/newsletter", response_model=Message, status_code=201)

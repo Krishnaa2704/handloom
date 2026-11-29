@@ -1,9 +1,12 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String, Text, func
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ..core.enums import EnquiryChannel, EnquiryStatus, values
+from ..core.enums import EnquiryChannel, EnquiryStatus, EnquiryType, values
 from ..database import Base
 from .base import TimestampMixin
 from .user import User
@@ -14,9 +17,19 @@ class Enquiry(TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint(f"channel IN ({values(EnquiryChannel)})", name="ck_enquiries_channel"),
         CheckConstraint(f"status IN ({values(EnquiryStatus)})", name="ck_enquiries_status"),
+        CheckConstraint(f"enquiry_type IN ({values(EnquiryType)})", name="ck_enquiries_type"),
+        CheckConstraint("quoted_amount IS NULL OR quoted_amount >= 0", name="ck_enquiries_quote_nonneg"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Customer-facing reference. Random so enquiry volumes and IDs can't be guessed.
+    reference: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
+    # Client-generated key: retries and double-taps return the same enquiry.
+    idempotency_key: Mapped[str | None] = mapped_column(String(64), unique=True)
+    enquiry_type: Mapped[str] = mapped_column(
+        String(12), default=EnquiryType.RETAIL.value, nullable=False, index=True
+    )
+    business_name: Mapped[str | None] = mapped_column(String(160))
     name: Mapped[str | None] = mapped_column(String(120))
     email: Mapped[str | None] = mapped_column(String(255))
     phone: Mapped[str | None] = mapped_column(String(32))
@@ -27,6 +40,9 @@ class Enquiry(TimestampMixin, Base):
         String(20), default=EnquiryStatus.NEW.value, nullable=False, index=True
     )
     staff_notes: Mapped[str | None] = mapped_column(Text)
+    # Private quotation (wholesale or retail). Not an order and not a stock reservation.
+    quoted_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    quote_valid_until: Mapped[date | None] = mapped_column(Date)
     handled_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
     items: Mapped[list["EnquiryItem"]] = relationship(
@@ -37,6 +53,7 @@ class Enquiry(TimestampMixin, Base):
 
 class EnquiryItem(Base):
     __tablename__ = "enquiry_items"
+    __table_args__ = (CheckConstraint("quantity >= 1", name="ck_enquiry_items_quantity"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     enquiry_id: Mapped[int] = mapped_column(
@@ -51,6 +68,7 @@ class EnquiryItem(Base):
     product_sku: Mapped[str] = mapped_column(String(64), nullable=False)
     product_slug: Mapped[str] = mapped_column(String(220), nullable=False)
     variant_name: Mapped[str | None] = mapped_column(String(120))
+    quantity: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     price_at_enquiry: Mapped[str] = mapped_column(String(20), nullable=False)
 
     enquiry: Mapped[Enquiry] = relationship(back_populates="items")

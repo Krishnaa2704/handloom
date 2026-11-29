@@ -188,6 +188,11 @@ def review_entry(r: ProductReview) -> ReviewEntry:
 def enquiry_out(e: Enquiry) -> EnquiryOut:
     return EnquiryOut(
         id=e.id,
+        reference=e.reference,
+        enquiry_type=e.enquiry_type,
+        business_name=e.business_name,
+        quoted_amount=e.quoted_amount,
+        quote_valid_until=e.quote_valid_until,
         name=e.name,
         email=e.email,
         phone=e.phone,
@@ -204,6 +209,7 @@ def enquiry_out(e: Enquiry) -> EnquiryOut:
                 product_sku=i.product_sku,
                 product_slug=i.product_slug,
                 variant_name=i.variant_name,
+                quantity=i.quantity,
                 price_at_enquiry=i.price_at_enquiry,
             )
             for i in e.items
