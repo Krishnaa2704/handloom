@@ -11,6 +11,7 @@ from ..core.security import CurrentUser
 from ..core.storage import get_storage
 from ..models import Product, ProductImage, ProductVariant
 from ..schemas.product import ImageReorder, ImageUpdate
+from . import freshness
 from .workflow import ensure_can_edit
 
 MAX_IMAGES_PER_PRODUCT = 20
@@ -67,6 +68,8 @@ async def upload_images(
                 uploaded_by_id=actor.id,
             )
             next_order += 1
+            if img.status == ImageStatus.APPROVED:
+                freshness.on_image_approved(p, img)
             db.add(img)
             created.append(img)
         db.flush()
@@ -99,7 +102,16 @@ def update_image(db: Session, img: ProductImage, data: ImageUpdate, actor: Curre
             raise forbidden("Only admins can approve or hide photos")
         if img.kind == ImageKind.AI_GENERATED:
             raise AppError(409, "use_ai_review", "Review AI previews from the AI queue")
+        if (
+            p.status == S.PUBLISHED
+            and img.status == ImageStatus.APPROVED
+            and img.kind == ImageKind.ORIGINAL
+            and not freshness.has_other_public_original(p, img)
+        ):
+            raise AppError(409, "last_public_image", "A published saree needs at least one approved photo. Unpublish it first.")
         img.status = data.status
+        if img.status == ImageStatus.APPROVED:
+            freshness.on_image_approved(p, img)
     audit.record(db, actor_id=actor.id, action="image.update", entity_type="image", entity_id=img.id,
                  details=data.model_dump(exclude_none=True), request=request)
     db.commit()

@@ -18,6 +18,10 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg2://postgres:postgres@localhost:5432/handlooms"
     sql_echo: bool = False
+    # Server-side limits so a slow query or unreachable database fails fast
+    # instead of holding a request open. 0 disables the statement timeout.
+    db_statement_timeout_ms: int = 15000
+    db_connect_timeout_s: int = 5
 
     # Comma-separated list of browser origins allowed to call the API directly.
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"

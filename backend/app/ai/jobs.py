@@ -216,6 +216,8 @@ def review_output(db: Session, output_id: int, approve: bool, reason: str | None
     out.reviewed_at = datetime.now(timezone.utc)
     out.rejection_reason = None if approve else reason
     out.image.status = out.review_status
+    if approve:
+        out.image.approved_at = out.reviewed_at  # AI previews never bump photo freshness
     audit.record(db, actor_id=actor.id, action="ai.output.approve" if approve else "ai.output.reject",
                  entity_type="ai_output", entity_id=out.id,
                  details={"job_id": out.job_id, "image_id": out.image_id, "reason": reason}, request=request)

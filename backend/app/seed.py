@@ -283,6 +283,11 @@ def seed(db, do_reset: bool) -> None:
         p.approved_by_id = admin.id
         p.approved_at = now - timedelta(days=len(P) - idx, hours=2)
         p.published_at = now - timedelta(days=len(P) - idx)
+        p.media_published_at = p.published_at
+        for img in imgs:
+            img.approved_at = p.approved_at
+        if idx in (2, 5):  # sample: older listings that later received new photos
+            p.media_published_at = now - timedelta(hours=idx)
         db.add(ProductReview(product_id=p.id, author_id=admin.id, action=ReviewAction.PUBLISHED.value,
                              from_status=S.APPROVED.value, to_status=S.PUBLISHED.value))
         if idx in (0, 3):

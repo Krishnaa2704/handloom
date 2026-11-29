@@ -25,7 +25,7 @@ from ..services.serializers import product_card, product_detail, public_images
 
 router = APIRouter(tags=["Storefront"])
 
-SortParam = Literal["newest", "price_asc", "price_desc", "featured", "name"]
+SortParam = Literal["newest", "recently_updated", "whats_new", "price_asc", "price_desc", "featured", "name"]
 
 
 def _list(db, page, page_size, sort, **filters) -> Page[ProductCard]:
@@ -49,6 +49,7 @@ def list_products(
     min_price: Decimal | None = Query(None, ge=0),
     max_price: Decimal | None = Query(None, ge=0),
     featured: bool | None = None,
+    photos_updated: bool | None = Query(None, description="Only listings with new photos since first publication"),
     sort: SortParam = "newest",
     page: int = Query(1, ge=1, le=10000),
     page_size: int = Query(12, ge=1, le=60),
@@ -57,6 +58,7 @@ def list_products(
     return _list(
         db, page, page_size, sort, q=q, category=category, material=material, color=color,
         occasion=occasion, availability=availability, min_price=min_price, max_price=max_price, featured=featured,
+        photos_updated=photos_updated,
     )
 
 

@@ -50,6 +50,7 @@ class ProductCard(BaseModel):
     hover_image: ImagePublic | None
     has_ai_preview: bool
     published_at: datetime | None
+    media_published_at: datetime | None = None
 
 
 class ProductDetail(ProductCard):
@@ -69,7 +70,8 @@ class ProductDetail(ProductCard):
     care_instructions: str | None
     handloom_verified: bool
     artisan_info: str | None
-    stock_quantity: int | None
+    # Exact stock is private; customers only see that few pieces remain.
+    limited_availability: bool
     secondary_colors: list[ColorOut]
     tags: list[TagOut]
     images: list[ImagePublic]

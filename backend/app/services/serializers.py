@@ -21,6 +21,9 @@ from ..schemas.product import (
 )
 
 
+LIMITED_STOCK = 2  # at or below this many pieces, show "Limited availability"
+
+
 def _f(v):
     return float(v) if v is not None else None
 
@@ -91,6 +94,7 @@ def product_card(p: Product) -> ProductCard:
         hover_image=image_public(hover) if hover else None,
         has_ai_preview=bool(ai),
         published_at=p.published_at,
+        media_published_at=p.media_published_at,
     )
 
 
@@ -115,7 +119,7 @@ def product_detail(p: Product) -> ProductDetail:
         care_instructions=p.care_instructions,
         handloom_verified=verified,
         artisan_info=p.artisan_info if verified else None,
-        stock_quantity=p.stock_quantity,
+        limited_availability=p.availability == "in_stock" and p.stock_quantity is not None and p.stock_quantity <= LIMITED_STOCK,
         secondary_colors=[ColorOut.model_validate(c) for c in p.secondary_colors],
         tags=[TagOut.model_validate(t) for t in p.tags],
         images=[image_public(i) for i in public_images(p)],

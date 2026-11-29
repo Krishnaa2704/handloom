@@ -49,6 +49,7 @@ class Product(TimestampMixin, Base):
         ),
         CheckConstraint("stock_quantity IS NULL OR stock_quantity >= 0", name="ck_products_stock"),
         Index("ix_products_status_published_at", "status", "published_at"),
+        Index("ix_products_status_media_published_at", "status", "media_published_at"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -111,6 +112,10 @@ class Product(TimestampMixin, Base):
     rejected_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     rejection_reason: Mapped[str | None] = mapped_column(Text)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When approved original photos last became public. Set on first publish and
+    # bumped only when a new original photo is approved on a live product, so
+    # price/stock/description edits never reorder freshness feeds.
+    media_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     category: Mapped[Category | None] = relationship(lazy="joined")
@@ -162,6 +167,7 @@ class ProductImage(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     alt_text: Mapped[str | None] = mapped_column(String(300))
     uploaded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

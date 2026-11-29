@@ -258,8 +258,13 @@ def pages(total: int, page_size: int) -> int:
 
 
 # ---------------- public listing ----------------
+# Arrival time, or the later of arrival and last new-photo time, for What's New.
+_whats_new = func.greatest(Product.published_at, Product.media_published_at)
+
 SORTS = {
     "newest": (Product.published_at.desc().nulls_last(), Product.id.desc()),
+    "recently_updated": (Product.media_published_at.desc().nulls_last(), Product.id.desc()),
+    "whats_new": (_whats_new.desc().nulls_last(), Product.id.desc()),
     "price_asc": (Product.price.asc(), Product.id.desc()),
     "price_desc": (Product.price.desc(), Product.id.desc()),
     "featured": (Product.is_featured.desc(), Product.published_at.desc().nulls_last(), Product.id.desc()),
@@ -282,8 +287,12 @@ def public_query(
     min_price: Decimal | None = None,
     max_price: Decimal | None = None,
     featured: bool | None = None,
+    photos_updated: bool | None = None,
 ) -> Select:
     stmt = select(Product).where(Product.status == S.PUBLISHED.value)
+    if photos_updated:
+        # Only listings that received new approved photos after they first went live.
+        stmt = stmt.where(Product.media_published_at > Product.published_at)
     if q and q.strip():
         term = q.strip()[:100]
         cat = aliased(Category)
