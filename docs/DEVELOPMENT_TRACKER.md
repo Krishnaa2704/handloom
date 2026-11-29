@@ -6,7 +6,12 @@ Every agent updates this file after each completed module. Newest entries go at 
 
 | Agent | Branch | Area / files | Started |
 |---|---|---|---|
-| Claude | `claude/nifty-galileo-y2qtx1` | Phase 1 audit docs; V0.1 freshness (backend products/images/workflow, migration 0002, homepage); enquiry references (Phase 5) | 2026-11-29 |
+| Claude (integrator) | `claude/nifty-galileo-y2qtx1` | Merging overnight workstreams; see `docs/OVERNIGHT_PLAN.md` | 2026-11-29 |
+| Claude agent A | worktree branch | Customer accounts (migration `0004_customers`) | 2026-11-29 |
+| Claude agent B | worktree branch | Inventory and warehouses (migration `0005_inventory`) | 2026-11-29 |
+| Claude agent C | worktree branch | Worker portal, mobile-first | 2026-11-29 |
+| Claude agent D | worktree branch | Live website: SEO, policies, CMS, settings (migration `0006_cms_settings`) | 2026-11-29 |
+| Claude agent E | worktree branch | Production readiness, CI, docs, Playwright | 2026-11-29 |
 
 ## Phase status
 
