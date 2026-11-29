@@ -24,7 +24,7 @@ def _money(v) -> str:
     return f"₹{float(v):,.0f}"
 
 
-def _new_reference(db: Session) -> str:
+def new_reference(db: Session) -> str:
     while True:
         ref = "HL-" + "".join(secrets.choice(REFERENCE_ALPHABET) for _ in range(6))
         if db.scalar(select(Enquiry.id).where(Enquiry.reference == ref)) is None:
@@ -64,7 +64,7 @@ def create_enquiry(db: Session, data: EnquiryCreate) -> tuple[Enquiry, str | Non
         raise AppError(422, "unavailable_products", "Some sarees in your list are no longer available", {"product_ids": missing})
 
     e = Enquiry(
-        reference=_new_reference(db),
+        reference=new_reference(db),
         idempotency_key=data.idempotency_key,
         enquiry_type=data.enquiry_type,
         business_name=(data.business_name or "").strip() or None,

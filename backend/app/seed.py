@@ -3,7 +3,8 @@
     python -m app.seed           # only if the catalogue is empty
     python -m app.seed --reset   # wipe app data and uploaded files, then reseed
 
-Sample photos are generated artwork (see seed_art.py), not real product photos.
+Sample photos are placeholders: model photos recoloured per product (app/sample_photos),
+or generated artwork (seed_art.py) if those files are missing. Replace before launch.
 """
 import argparse
 import io
@@ -40,7 +41,9 @@ from .models import (
     Tag,
     User,
 )
+from . import sample_photos
 from .seed_art import render_saree
+from .services.enquiries import new_reference
 from .services.users import DEMO_UIDS, accounts, ensure_roles
 
 log = logging.getLogger("handlooms.seed")
@@ -178,9 +181,16 @@ def _try_firebase_logins() -> None:
 
 
 def _add_images(db, storage, p, spec, seed, uploader, status):
-    full, close = render_saree(spec, seed)
+    # Placeholder model photos recoloured to the product's colour; drawn artwork if they're missing.
+    if sample_photos.available():
+        category = db.get(Category, p.category_id).name if p.category_id else ""
+        full, close = sample_photos.render(category, spec["body"], seed)
+        labels = ("sample photo, full length", "sample photo, drape close-up")
+    else:
+        full, close = render_saree(spec, seed)
+        labels = ("full drape", "border and pallu close-up")
     imgs = []
-    for order, (data, label) in enumerate(((full, "full drape"), (close, "border and pallu close-up"))):
+    for order, (data, label) in enumerate(zip((full, close), labels)):
         st = storage.save_bytes(data, original_filename=f"sample-{p.slug}-{order + 1}.jpg")
         img = ProductImage(
             product_id=p.id, kind=ImageKind.ORIGINAL.value, status=status, storage_key=st.storage_key,
@@ -372,19 +382,24 @@ def seed(db, do_reset: bool) -> None:
                                  from_status=S.SUBMITTED.value, to_status=status, comment=note))
 
     # Leads.
-    e1 = Enquiry(name="Meera Iyer", email="meera@example.com", phone="+91 98450 00001", city="Chennai",
+    e1 = Enquiry(reference=new_reference(db), name="Meera Iyer", email="meera@example.com", phone="+91 98450 00001", city="Chennai",
                  message="Is the blouse stitching available in 10 days?", channel="form")
     e1.items = [EnquiryItem(product_id=published[0][0].id, product_name=published[0][0].name, product_sku=published[0][0].sku,
                             product_slug=published[0][0].slug, price_at_enquiry=f"₹{float(published[0][0].price):,.0f}")]
-    e2 = Enquiry(channel="whatsapp", message=None)
+    e2 = Enquiry(reference=new_reference(db), channel="whatsapp", status="initiated", message=None)
     e2.items = [EnquiryItem(product_id=published[6][0].id, product_name=published[6][0].name, product_sku=published[6][0].sku,
                             product_slug=published[6][0].slug, price_at_enquiry=f"₹{float(published[6][0].price):,.0f}")]
-    e3 = Enquiry(name="Farah Khan", email="farah@example.com", message="Looking for a maroon Banarasi under ₹20,000.",
+    e3 = Enquiry(reference=new_reference(db), name="Farah Khan", email="farah@example.com", message="Looking for a maroon Banarasi under ₹20,000.",
                  channel="form", status="contacted", handled_by_id=admin.id, staff_notes="Shared 3 options on email.")
-    db.add_all([e1, e2, e3, NewsletterSubscriber(email="subscriber@example.com")])
+    e4 = Enquiry(reference=new_reference(db), enquiry_type="wholesale", business_name="Lakshmi Silks", name="Lakshmi Rao",
+                 phone="+91 98480 00002", city="Vijayawada", channel="form",
+                 message="Need assorted colours for our Diwali stock. Delivery before 20th.")
+    e4.items = [EnquiryItem(product_id=p.id, product_name=p.name, product_sku=p.sku, product_slug=p.slug, quantity=q,
+                            price_at_enquiry=f"₹{float(p.price):,.0f}") for (p, _), q in ((published[1], 20), (published[4], 15))]
+    db.add_all([e1, e2, e3, e4, NewsletterSubscriber(email="subscriber@example.com")])
     db.add(AuditLog(actor_id=admin.id, action="seed.load", entity_type="system", details={"products": len(P) + len(worker_rows)}))
     db.commit()
-    log.info("Seeded %d published sarees, %d worker submissions, 3 AI jobs, 3 enquiries", len(P), len(worker_rows))
+    log.info("Seeded %d published sarees, %d worker submissions, 3 AI jobs, 4 enquiries", len(P), len(worker_rows))
     _try_firebase_logins()
 
 

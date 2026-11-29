@@ -48,7 +48,7 @@ export function Footer({ categories, site }: { categories: Category[]; site: Sit
       </div>
       <div className="border-t border-white/15">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-5 text-sm text-white/60">
-          <p>© {new Date().getFullYear()} Handlooms. Sample catalogue images are illustrations.</p>
+          <p>© {new Date().getFullYear()} Handlooms. Sample catalogue photos are placeholders until our own photographs are added.</p>
           <Link href="/admin/login" className="hover:text-white">Staff sign-in</Link>
         </div>
       </div>

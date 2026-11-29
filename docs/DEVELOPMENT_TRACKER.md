@@ -35,6 +35,16 @@ Then Phase 6 (inventory locations, movements, transfers).
 
 ## Log
 
+### 2026-11-29 · Claude · Reference study, 3D showroom, sample photos
+
+- `docs/REVERSE_ENGINEERING.md`: study of indianhandloomsandtextile.com.
+- 3D showroom hero (`frontend/src/components/shop/ShowroomHero.tsx`), floating pill header, homepage reordered,
+  ivory/maroon/gold palette.
+- Sample photos: five owner-supplied placeholder images in `backend/app/sample_photos/`, cleaned and recoloured
+  per product by the seeder. **Replace with the shop's own photographs before launch.**
+- Fix: seeder created enquiries without the new `reference` column (crashed on `--reset`); `tests/test_seed.py` added.
+- Tests: backend 68 passed; frontend lint and typecheck pass.
+
 ### 2026-11-29 · Claude · V0.1 freshness and Phase 5 enquiries
 
 - Commits `20c208f`, `5143cfd`: migration 0002 (`media_published_at`, `product_images.approved_at`),
