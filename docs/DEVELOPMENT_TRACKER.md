@@ -6,12 +6,7 @@ Every agent updates this file after each completed module. Newest entries go at 
 
 | Agent | Branch | Area / files | Started |
 |---|---|---|---|
-| Claude (integrator) | `claude/nifty-galileo-y2qtx1` | Merging overnight workstreams; see `docs/OVERNIGHT_PLAN.md` | 2026-11-29 |
-| Claude agent A | worktree branch | Customer accounts (migration `0004_customers`) | 2026-11-29 |
-| Claude agent B | worktree branch | Inventory and warehouses (migration `0005_inventory`) | 2026-11-29 |
-| Claude agent C | worktree branch | Worker portal, mobile-first | 2026-11-29 |
-| Claude agent D | worktree branch | Live website: SEO, policies, CMS, settings (migration `0006_cms_settings`) | 2026-11-29 |
-| Claude agent E | worktree branch | Production readiness, CI, docs, Playwright | 2026-11-29 |
+| (none) | | Overnight run paused 2026-11-29 21:05 UTC; see `docs/paused-work/README.md` | |
 
 ## Phase status
 
@@ -39,6 +34,16 @@ Every agent updates this file after each completed module. Newest entries go at 
 Then Phase 6 (inventory locations, movements, transfers).
 
 ## Log
+
+### 2026-11-29 · Claude · Overnight run started and paused
+
+- 20:5x UTC: plan committed (`docs/OVERNIGHT_PLAN.md`, commit `540654a`); five parallel workstreams started in separate
+  git worktrees: A customer accounts, B inventory, C worker portal, D live website/CMS, E production readiness.
+- ~21:05 UTC: stopped at the owner's request (the account was being handed to someone else). Also cancelled the scheduled
+  PR check-in and unsubscribed this session from PR #1 activity, so nothing runs in the background.
+- No workstream had committed. Their unfinished edits (about 3,100 lines, backend models, migrations and services only; no routes,
+  frontend or tests) are saved as patches in `docs/paused-work/` with a README on how to resume.
+- **Next:** when the owner says "run", restart the workstreams from `docs/OVERNIGHT_PLAN.md`, reusing the patches after review.
 
 ### 2026-11-29 · Claude · Reference study, 3D showroom, sample photos
 

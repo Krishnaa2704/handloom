@@ -1,0 +1,1372 @@
+diff --git a/backend/alembic/versions/0006_cms_settings.py b/backend/alembic/versions/0006_cms_settings.py
+new file mode 100644
+index 0000000..9cf8d25
+--- /dev/null
++++ b/backend/alembic/versions/0006_cms_settings.py
+@@ -0,0 +1,126 @@
++"""business settings and homepage CMS
++
++Additive: four new tables, nothing existing is changed. The settings row is
++not inserted here; the API creates it from environment defaults on first read,
++so existing deployments keep the contact details they already serve.
++
++Revision ID: 0006_cms_settings
++Revises: 0003
++Create Date: 2026-11-29
++"""
++from typing import Sequence, Union
++
++import sqlalchemy as sa
++from alembic import op
++
++revision: str = "0006_cms_settings"
++# Written against 0003; the integrator re-chains it after 0004/0005.
++down_revision: Union[str, None] = "0003"
++branch_labels: Union[str, Sequence[str], None] = None
++depends_on: Union[str, Sequence[str], None] = None
++
++
++def _timestamps() -> list[sa.Column]:
++    return [
++        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
++        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
++    ]
++
++
++def upgrade() -> None:
++    op.create_table(
++        "site_settings",
++        sa.Column("id", sa.Integer(), autoincrement=False, nullable=False),
++        sa.Column("store_name", sa.String(length=80), nullable=False),
++        sa.Column("whatsapp_number", sa.String(length=15), nullable=False),
++        sa.Column("phone", sa.String(length=32), nullable=True),
++        sa.Column("email", sa.String(length=255), nullable=True),
++        sa.Column("address", sa.String(length=300), nullable=True),
++        sa.Column("opening_hours", sa.String(length=300), nullable=True),
++        sa.Column("instagram_url", sa.String(length=300), nullable=True),
++        sa.Column("facebook_url", sa.String(length=300), nullable=True),
++        sa.Column("youtube_url", sa.String(length=300), nullable=True),
++        sa.Column("announcement_text", sa.String(length=160), nullable=True),
++        sa.Column("sold_out_policy", sa.String(length=10), server_default="show", nullable=False),
++        sa.Column("updated_by_id", sa.Integer(), nullable=True),
++        *_timestamps(),
++        sa.CheckConstraint("id = 1", name="ck_site_settings_single_row"),
++        sa.CheckConstraint("sold_out_policy IN ('show', 'demote', 'hide')", name="ck_site_settings_sold_out_policy"),
++        sa.ForeignKeyConstraint(["updated_by_id"], ["users.id"], ondelete="SET NULL"),
++        sa.PrimaryKeyConstraint("id"),
++    )
++
++    op.create_table(
++        "homepage_sections",
++        sa.Column("id", sa.Integer(), nullable=False),
++        sa.Column("key", sa.String(length=40), nullable=False),
++        sa.Column("position", sa.Integer(), nullable=False),
++        sa.Column("is_visible", sa.Boolean(), nullable=False),
++        sa.Column("title", sa.String(length=80), nullable=True),
++        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
++        sa.PrimaryKeyConstraint("id"),
++        sa.UniqueConstraint("key"),
++    )
++
++    op.create_table(
++        "homepage_banners",
++        sa.Column("id", sa.Integer(), nullable=False),
++        sa.Column("title", sa.String(length=120), nullable=False),
++        sa.Column("subtitle", sa.String(length=300), nullable=True),
++        sa.Column("link_path", sa.String(length=300), nullable=True),
++        sa.Column("link_label", sa.String(length=40), nullable=True),
++        sa.Column("image_key", sa.String(length=255), nullable=True),
++        sa.Column("thumb_key", sa.String(length=255), nullable=True),
++        sa.Column("image_width", sa.Integer(), nullable=True),
++        sa.Column("image_height", sa.Integer(), nullable=True),
++        sa.Column("image_alt", sa.String(length=200), nullable=True),
++        sa.Column("starts_at", sa.DateTime(timezone=True), nullable=True),
++        sa.Column("ends_at", sa.DateTime(timezone=True), nullable=True),
++        sa.Column("is_active", sa.Boolean(), nullable=False),
++        sa.Column("position", sa.Integer(), nullable=False),
++        sa.Column("created_by_id", sa.Integer(), nullable=True),
++        sa.Column("updated_by_id", sa.Integer(), nullable=True),
++        *_timestamps(),
++        sa.CheckConstraint(
++            "starts_at IS NULL OR ends_at IS NULL OR ends_at > starts_at", name="ck_homepage_banners_window"
++        ),
++        sa.ForeignKeyConstraint(["created_by_id"], ["users.id"], ondelete="SET NULL"),
++        sa.ForeignKeyConstraint(["updated_by_id"], ["users.id"], ondelete="SET NULL"),
++        sa.PrimaryKeyConstraint("id"),
++        sa.UniqueConstraint("image_key"),
++        sa.UniqueConstraint("thumb_key"),
++    )
++    op.create_index("ix_homepage_banners_active_position", "homepage_banners", ["is_active", "position"])
++
++    op.create_table(
++        "instagram_posts",
++        sa.Column("id", sa.Integer(), nullable=False),
++        sa.Column("url", sa.String(length=300), nullable=False),
++        sa.Column("caption", sa.String(length=200), nullable=True),
++        sa.Column("image_key", sa.String(length=255), nullable=True),
++        sa.Column("thumb_key", sa.String(length=255), nullable=True),
++        sa.Column("image_width", sa.Integer(), nullable=True),
++        sa.Column("image_height", sa.Integer(), nullable=True),
++        sa.Column("is_active", sa.Boolean(), nullable=False),
++        sa.Column("position", sa.Integer(), nullable=False),
++        sa.Column("created_by_id", sa.Integer(), nullable=True),
++        sa.Column("updated_by_id", sa.Integer(), nullable=True),
++        *_timestamps(),
++        sa.ForeignKeyConstraint(["created_by_id"], ["users.id"], ondelete="SET NULL"),
++        sa.ForeignKeyConstraint(["updated_by_id"], ["users.id"], ondelete="SET NULL"),
++        sa.PrimaryKeyConstraint("id"),
++        sa.UniqueConstraint("url"),
++        sa.UniqueConstraint("image_key"),
++        sa.UniqueConstraint("thumb_key"),
++    )
++    op.create_index("ix_instagram_posts_active_position", "instagram_posts", ["is_active", "position"])
++
++
++def downgrade() -> None:
++    # Uploaded banner/Instagram image files stay on disk; only the rows go.
++    op.drop_index("ix_instagram_posts_active_position", table_name="instagram_posts")
++    op.drop_table("instagram_posts")
++    op.drop_index("ix_homepage_banners_active_position", table_name="homepage_banners")
++    op.drop_table("homepage_banners")
++    op.drop_table("homepage_sections")
++    op.drop_table("site_settings")
+diff --git a/backend/app/core/config.py b/backend/app/core/config.py
+index 8e1c72f..b200b02 100644
+--- a/backend/app/core/config.py
++++ b/backend/app/core/config.py
+@@ -57,6 +57,10 @@ class Settings(BaseSettings):
+     ai_max_attempts: int = 3
+ 
+     # --- Public site ---
++    # Defaults for the business settings row, used once on first read; after
++    # that admins edit them in the console (Settings).
++    store_name: str = "Handlooms"
++    store_hours: str | None = None
+     whatsapp_number: str = "919000000000"
+     store_email: str = "hello@handlooms.local"
+     store_phone: str = "+91 90000 00000"
+diff --git a/backend/app/models/__init__.py b/backend/app/models/__init__.py
+index 9f5fbc0..d1cd808 100644
+--- a/backend/app/models/__init__.py
++++ b/backend/app/models/__init__.py
+@@ -4,6 +4,7 @@ from .audit import AuditLog
+ from .catalog import Category, Color, Material, Tag
+ from .engagement import Enquiry, EnquiryItem, NewsletterSubscriber
+ from .product import Product, ProductImage, ProductVariant, product_secondary_colors, product_tags
++from .site import HomepageBanner, HomepageSection, InstagramPost, SiteSettings
+ from .user import Role, User, user_roles
+ from .workflow import ProductReview
+ 
+@@ -15,6 +16,9 @@ __all__ = [
+     "Color",
+     "Enquiry",
+     "EnquiryItem",
++    "HomepageBanner",
++    "HomepageSection",
++    "InstagramPost",
+     "Material",
+     "NewsletterSubscriber",
+     "Product",
+@@ -22,6 +26,7 @@ __all__ = [
+     "ProductReview",
+     "ProductVariant",
+     "Role",
++    "SiteSettings",
+     "Tag",
+     "User",
+     "product_secondary_colors",
+diff --git a/backend/app/models/site.py b/backend/app/models/site.py
+new file mode 100644
+index 0000000..25cb4a0
+--- /dev/null
++++ b/backend/app/models/site.py
+@@ -0,0 +1,107 @@
++"""Website content managed by admins: business settings and the homepage.
++
++Only structured fields are stored (no HTML). The homepage is built from a fixed
++registry of known section keys, see `services/homepage.py`.
++"""
++from datetime import datetime
++
++from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, func
++from sqlalchemy.orm import Mapped, mapped_column
++
++from ..database import Base
++from .base import TimestampMixin
++
++# How sold-out listings appear in the public catalogue. Read with
++# `services.site_settings.get_sold_out_policy(db)`.
++SOLD_OUT_POLICIES = ("show", "demote", "hide")
++SITE_SETTINGS_ID = 1
++
++
++class SiteSettings(TimestampMixin, Base):
++    """Exactly one row (id = 1), created from environment defaults on first read."""
++
++    __tablename__ = "site_settings"
++    __table_args__ = (
++        CheckConstraint("id = 1", name="ck_site_settings_single_row"),
++        CheckConstraint(
++            "sold_out_policy IN (" + ", ".join(f"'{p}'" for p in SOLD_OUT_POLICIES) + ")",
++            name="ck_site_settings_sold_out_policy",
++        ),
++    )
++
++    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False, default=SITE_SETTINGS_ID)
++    store_name: Mapped[str] = mapped_column(String(80), nullable=False)
++    # Country code + number, digits only (wa.me format).
++    whatsapp_number: Mapped[str] = mapped_column(String(15), nullable=False)
++    phone: Mapped[str | None] = mapped_column(String(32))
++    email: Mapped[str | None] = mapped_column(String(255))
++    address: Mapped[str | None] = mapped_column(String(300))
++    opening_hours: Mapped[str | None] = mapped_column(String(300))
++    instagram_url: Mapped[str | None] = mapped_column(String(300))
++    facebook_url: Mapped[str | None] = mapped_column(String(300))
++    youtube_url: Mapped[str | None] = mapped_column(String(300))
++    announcement_text: Mapped[str | None] = mapped_column(String(160))
++    sold_out_policy: Mapped[str] = mapped_column(String(10), default="show", server_default="show", nullable=False)
++    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
++
++
++class HomepageSection(Base):
++    """Order, visibility and an optional heading for one registry section."""
++
++    __tablename__ = "homepage_sections"
++
++    id: Mapped[int] = mapped_column(Integer, primary_key=True)
++    key: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
++    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
++    is_visible: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
++    title: Mapped[str | None] = mapped_column(String(80))
++    updated_at: Mapped[datetime] = mapped_column(
++        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
++    )
++
++
++class HomepageBanner(TimestampMixin, Base):
++    __tablename__ = "homepage_banners"
++    __table_args__ = (
++        CheckConstraint(
++            "starts_at IS NULL OR ends_at IS NULL OR ends_at > starts_at", name="ck_homepage_banners_window"
++        ),
++        Index("ix_homepage_banners_active_position", "is_active", "position"),
++    )
++
++    id: Mapped[int] = mapped_column(Integer, primary_key=True)
++    title: Mapped[str] = mapped_column(String(120), nullable=False)
++    subtitle: Mapped[str | None] = mapped_column(String(300))
++    # Internal path only, e.g. "/collections/banarasi".
++    link_path: Mapped[str | None] = mapped_column(String(300))
++    link_label: Mapped[str | None] = mapped_column(String(40))
++    image_key: Mapped[str | None] = mapped_column(String(255), unique=True)
++    thumb_key: Mapped[str | None] = mapped_column(String(255), unique=True)
++    image_width: Mapped[int | None] = mapped_column(Integer)
++    image_height: Mapped[int | None] = mapped_column(Integer)
++    image_alt: Mapped[str | None] = mapped_column(String(200))
++    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
++    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
++    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
++    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
++    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
++    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
++
++
++class InstagramPost(TimestampMixin, Base):
++    """A link to an Instagram post or reel, shown as a card. Nothing is embedded."""
++
++    __tablename__ = "instagram_posts"
++    __table_args__ = (Index("ix_instagram_posts_active_position", "is_active", "position"),)
++
++    id: Mapped[int] = mapped_column(Integer, primary_key=True)
++    url: Mapped[str] = mapped_column(String(300), unique=True, nullable=False)
++    caption: Mapped[str | None] = mapped_column(String(200))
++    image_key: Mapped[str | None] = mapped_column(String(255), unique=True)
++    thumb_key: Mapped[str | None] = mapped_column(String(255), unique=True)
++    image_width: Mapped[int | None] = mapped_column(Integer)
++    image_height: Mapped[int | None] = mapped_column(Integer)
++    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
++    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
++    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
++    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+diff --git a/backend/app/schemas/site.py b/backend/app/schemas/site.py
+new file mode 100644
+index 0000000..9030fd9
+--- /dev/null
++++ b/backend/app/schemas/site.py
+@@ -0,0 +1,414 @@
++"""Business settings, homepage CMS and SEO feeds.
++
++Everything an admin types here is plain text or a validated link. HTML is never
++accepted: `<` and `>` are rejected outright, and links must be https (or an
++internal path for banners), so nothing can smuggle markup or scripts onto the site.
++"""
++import re
++from datetime import datetime, timezone
++from typing import Literal
++from urllib.parse import urlsplit, urlunsplit
++
++from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
++
++from .catalog import MaterialOut
++from .common import UserRef
++from .engagement import SiteInfo
++
++SoldOutPolicy = Literal["show", "demote", "hide"]
++
++# The homepage is assembled from these known sections only, in this default
++# order (the current storefront order). Unknown keys are rejected.
++HOMEPAGE_SECTIONS: tuple[tuple[str, str], ...] = (
++    ("showroom", "3D showroom of featured sarees"),
++    ("promises", "Our promises strip"),
++    ("whats_new", "What's new"),
++    ("banners", "Promotional banners"),
++    ("shop_by_weave", "Shop by weave"),
++    ("recent_photos", "Recently updated photos"),
++    ("wholesale", "Wholesale enquiries"),
++    ("our_picks", "Our pick this month"),
++    ("shop_by_price", "Shop by price"),
++    ("story", "Story band (weaves)"),
++    ("wedding", "For the wedding trunk"),
++    ("how_buying", "How buying works"),
++    ("instagram", "Instagram posts and reels"),
++)
++SECTION_KEYS = tuple(k for k, _ in HOMEPAGE_SECTIONS)
++
++_HTML = re.compile(r"[<>]")
++_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
++_WHATSAPP = re.compile(r"^[1-9][0-9]{7,14}$")
++_PHONE = re.compile(r"^\+?[0-9(][0-9 ()\-]{5,30}$")
++# Internal paths only: "/sarees?occasion=Wedding", "/collections/banarasi".
++_LINK_PATH = re.compile(r"^/(?![/\\])[A-Za-z0-9\-._~/%?=&+,#]*$")
++_INSTAGRAM_PATH = re.compile(r"^/(?:[A-Za-z0-9._]{1,30}/)?(p|reel|reels|tv)/([A-Za-z0-9_-]{4,64})/?$")
++INSTAGRAM_HOSTS = ("instagram.com", "www.instagram.com", "m.instagram.com")
++SOCIAL_HOSTS = {
++    "instagram_url": ("instagram.com",),
++    "facebook_url": ("facebook.com", "fb.com"),
++    "youtube_url": ("youtube.com", "youtu.be"),
++}
++
++
++def plain_text(value: str | None, *, multiline: bool = False) -> str | None:
++    """Trim; empty becomes None; reject markup and control characters."""
++    if value is None:
++        return None
++    v = value.replace("\r\n", "\n").replace("\r", "\n").strip()
++    if not v:
++        return None
++    if _HTML.search(v):
++        raise ValueError("Use plain text: the characters < and > are not allowed")
++    if _CONTROL.search(v):
++        raise ValueError("Remove special characters")
++    if "\n" in v:
++        if not multiline:
++            raise ValueError("Keep this to a single line")
++        v = "\n".join(line.strip() for line in v.split("\n"))
++        v = re.sub(r"\n{3,}", "\n\n", v)
++    return v
++
++
++def https_url(value: str | None, hosts: tuple[str, ...] | None = None) -> str | None:
++    """An absolute https link, optionally on one of `hosts` (or their subdomains)."""
++    if value is None or not value.strip():
++        return None
++    v = value.strip()
++    if len(v) > 300:
++        raise ValueError("Keep the link under 300 characters")
++    if any(c.isspace() for c in v) or _HTML.search(v) or any(c in v for c in "\"'\\`"):
++        raise ValueError("This doesn't look like a web link")
++    try:
++        parts = urlsplit(v)
++        port = parts.port
++    except ValueError:
++        raise ValueError("This doesn't look like a web link")
++    if parts.scheme.lower() != "https":
++        raise ValueError("Use a secure link that starts with https://")
++    host = (parts.hostname or "").lower().rstrip(".")
++    if not host or "." not in host or parts.username or parts.password or port not in (None, 443):
++        raise ValueError("This doesn't look like a web link")
++    if hosts and not any(host == h or host.endswith("." + h) for h in hosts):
++        raise ValueError(f"Use a link on {hosts[0]}")
++    return urlunsplit(("https", host, parts.path or "/", parts.query, parts.fragment))
++
++
++def instagram_post_url(value: str) -> str:
++    """https link to an Instagram post, reel or IGTV video, normalised (tracking query removed)."""
++    v = (value or "").strip()
++    url = https_url(v, ("instagram.com",))
++    if url is None:
++        raise ValueError("Paste the link to an Instagram post or reel")
++    parts = urlsplit(url)
++    if parts.hostname not in INSTAGRAM_HOSTS:
++        raise ValueError("Use a link on instagram.com")
++    m = _INSTAGRAM_PATH.match(parts.path)
++    if not m:
++        raise ValueError("Use the link of a single post or reel, like https://www.instagram.com/reel/ABC123/")
++    kind, code = m.groups()
++    kind = "reel" if kind == "reels" else kind
++    return f"https://www.instagram.com/{kind}/{code}/"
++
++
++def internal_path(value: str | None) -> str | None:
++    if value is None or not value.strip():
++        return None
++    v = value.strip()
++    if not _LINK_PATH.match(v) or ".." in v:
++        raise ValueError("Use a page on this website, starting with /, for example /collections/banarasi")
++    return v
++
++
++def _utc(v: datetime | None) -> datetime | None:
++    if v is None:
++        return None
++    return v.replace(tzinfo=timezone.utc) if v.tzinfo is None else v.astimezone(timezone.utc)
++
++
++# ---------------- business settings ----------------
++class PublicSiteInfo(SiteInfo):
++    """`/site`. The original four fields keep their names and types ("" when unset)."""
++
++    store_name: str
++    opening_hours: str | None = None
++    instagram_url: str | None = None
++    facebook_url: str | None = None
++    youtube_url: str | None = None
++    announcement_text: str | None = None
++
++
++SETTINGS_FIELDS = (
++    "store_name", "whatsapp_number", "phone", "email", "address", "opening_hours",
++    "instagram_url", "facebook_url", "youtube_url", "announcement_text", "sold_out_policy",
++)
++REQUIRED_SETTINGS = {"store_name", "whatsapp_number", "sold_out_policy"}
++
++
++class SiteSettingsPatch(BaseModel):
++    """Only the fields sent are changed. Send null (or "") to clear an optional field."""
++
++    store_name: str | None = Field(default=None, max_length=80)
++    whatsapp_number: str | None = Field(default=None, max_length=20)
++    phone: str | None = Field(default=None, max_length=32)
++    email: EmailStr | None = None
++    address: str | None = Field(default=None, max_length=300)
++    opening_hours: str | None = Field(default=None, max_length=300)
++    instagram_url: str | None = Field(default=None, max_length=300)
++    facebook_url: str | None = Field(default=None, max_length=300)
++    youtube_url: str | None = Field(default=None, max_length=300)
++    announcement_text: str | None = Field(default=None, max_length=160)
++    sold_out_policy: SoldOutPolicy | None = None
++
++    @field_validator("email", mode="before")
++    @classmethod
++    def _blank_email(cls, v):
++        return None if isinstance(v, str) and not v.strip() else v
++
++    @field_validator("store_name")
++    @classmethod
++    def _name(cls, v):
++        v = plain_text(v)
++        if v is not None and len(v) < 2:
++            raise ValueError("Enter the shop name")
++        return v
++
++    @field_validator("whatsapp_number")
++    @classmethod
++    def _whatsapp(cls, v):
++        if v is None or not v.strip():
++            return None
++        v = v.strip()
++        if not _WHATSAPP.match(v):
++            raise ValueError("Digits only, with the country code and no + or spaces, for example 919876543210")
++        return v
++
++    @field_validator("phone")
++    @classmethod
++    def _phone(cls, v):
++        if v is None or not v.strip():
++            return None
++        v = re.sub(r"\s+", " ", v.strip())
++        digits = re.sub(r"\D", "", v)
++        if not _PHONE.match(v) or not 7 <= len(digits) <= 15:
++            raise ValueError("Enter a phone number like +91 98765 43210")
++        return v
++
++    @field_validator("address", "opening_hours")
++    @classmethod
++    def _multiline(cls, v):
++        return plain_text(v, multiline=True)
++
++    @field_validator("announcement_text")
++    @classmethod
++    def _announcement(cls, v):
++        return plain_text(v)
++
++    @field_validator("instagram_url", "facebook_url", "youtube_url")
++    @classmethod
++    def _social(cls, v, info):
++        return https_url(v, SOCIAL_HOSTS[info.field_name])
++
++
++class SiteSettingsOut(BaseModel):
++    store_name: str
++    whatsapp_number: str
++    phone: str | None
++    email: str | None
++    address: str | None
++    opening_hours: str | None
++    instagram_url: str | None
++    facebook_url: str | None
++    youtube_url: str | None
++    announcement_text: str | None
++    sold_out_policy: SoldOutPolicy
++    updated_at: datetime | None
++    updated_by: UserRef | None
++
++
++# ---------------- homepage sections ----------------
++class SectionIn(BaseModel):
++    key: str = Field(min_length=1, max_length=40)
++    is_visible: bool = True
++    # Optional replacement for the section's heading.
++    title: str | None = Field(default=None, max_length=80)
++
++    @field_validator("key")
++    @classmethod
++    def _known(cls, v):
++        if v not in SECTION_KEYS:
++            raise ValueError("Unknown homepage section")
++        return v
++
++    @field_validator("title")
++    @classmethod
++    def _title(cls, v):
++        return plain_text(v)
++
++
++class SectionsUpdate(BaseModel):
++    """Sections in display order. Sections left out keep their state and go last."""
++
++    sections: list[SectionIn] = Field(min_length=1, max_length=len(SECTION_KEYS))
++
++    @model_validator(mode="after")
++    def _unique(self):
++        keys = [s.key for s in self.sections]
++        if len(keys) != len(set(keys)):
++            raise ValueError("Each section can appear only once")
++        return self
++
++
++class SectionPublic(BaseModel):
++    key: str
++    title: str | None = None
++
++
++class SectionAdmin(SectionPublic):
++    label: str
++    is_visible: bool
++    position: int
++
++
++# ---------------- banners ----------------
++class BannerIn(BaseModel):
++    title: str = Field(min_length=2, max_length=120)
++    subtitle: str | None = Field(default=None, max_length=300)
++    link_path: str | None = Field(default=None, max_length=300)
++    link_label: str | None = Field(default=None, max_length=40)
++    image_alt: str | None = Field(default=None, max_length=200)
++    starts_at: datetime | None = None
++    ends_at: datetime | None = None
++    is_active: bool = True
++
++    @field_validator("title", "link_label", "image_alt")
++    @classmethod
++    def _single(cls, v):
++        return plain_text(v)
++
++    @field_validator("subtitle")
++    @classmethod
++    def _sub(cls, v):
++        return plain_text(v, multiline=True)
++
++    @field_validator("link_path")
++    @classmethod
++    def _path(cls, v):
++        return internal_path(v)
++
++    @field_validator("starts_at", "ends_at")
++    @classmethod
++    def _tz(cls, v):
++        return _utc(v)
++
++    @model_validator(mode="after")
++    def _check(self):
++        if not self.title or len(self.title) < 2:
++            raise ValueError("Give the banner a title")
++        if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
++            raise ValueError("The end date must be after the start date")
++        if self.link_label and not self.link_path:
++            raise ValueError("Add the page the button should open")
++        return self
++
++
++class BannerPublic(BaseModel):
++    id: int
++    title: str
++    subtitle: str | None
++    link_path: str | None
++    link_label: str | None
++    image_url: str | None
++    thumb_url: str | None
++    image_width: int | None
++    image_height: int | None
++    image_alt: str | None
++
++
++class BannerAdmin(BannerPublic):
++    starts_at: datetime | None
++    ends_at: datetime | None
++    is_active: bool
++    position: int
++    # live | scheduled | ended | hidden
++    status: Literal["live", "scheduled", "ended", "hidden"]
++    created_at: datetime
++    updated_at: datetime
++
++
++# ---------------- Instagram ----------------
++class InstagramIn(BaseModel):
++    url: str = Field(max_length=300)
++    caption: str | None = Field(default=None, max_length=200)
++    is_active: bool = True
++
++    @field_validator("url")
++    @classmethod
++    def _url(cls, v):
++        return instagram_post_url(v)
++
++    @field_validator("caption")
++    @classmethod
++    def _caption(cls, v):
++        return plain_text(v)
++
++
++class InstagramPublic(BaseModel):
++    id: int
++    url: str
++    caption: str | None
++    thumb_url: str | None
++    image_width: int | None
++    image_height: int | None
++
++
++class InstagramAdmin(InstagramPublic):
++    is_active: bool
++    position: int
++    created_at: datetime
++    updated_at: datetime
++
++
++class OrderIn(BaseModel):
++    ids: list[int] = Field(min_length=1, max_length=200)
++
++
++class HomepagePublic(BaseModel):
++    sections: list[SectionPublic]
++    banners: list[BannerPublic]
++    instagram: list[InstagramPublic]
++
++
++class HomepageAdmin(BaseModel):
++    sections: list[SectionAdmin]
++    banners: list[BannerAdmin]
++    instagram: list[InstagramAdmin]
++
++
++# ---------------- collections and SEO ----------------
++class OccasionOut(BaseModel):
++    slug: str
++    name: str
++    count: int
++
++
++class OccasionDetail(OccasionOut):
++    # Every spelling stored on products for this occasion; pass them to /products?occasion=.
++    values: list[str]
++
++
++class MaterialWithCount(MaterialOut):
++    product_count: int = 0
++
++
++class SitemapEntry(BaseModel):
++    slug: str
++    last_modified: datetime | None = None
++    image: str | None = None
++
++
++class SitemapData(BaseModel):
++    products: list[SitemapEntry]
++    categories: list[SitemapEntry]
++    materials: list[SitemapEntry]
++    occasions: list[SitemapEntry]
+diff --git a/backend/app/services/collections.py b/backend/app/services/collections.py
+new file mode 100644
+index 0000000..f3ae039
+--- /dev/null
++++ b/backend/app/services/collections.py
+@@ -0,0 +1,106 @@
++"""Public collection lookups (fabric and occasion pages) and the sitemap feed.
++
++Only published products count. Occasions are free text on products, so they are
++grouped by slug and every stored spelling is returned for filtering.
++"""
++from datetime import datetime
++
++from sqlalchemy import func, select
++from sqlalchemy.orm import Session
++
++from ..core.enums import ImageKind, ImageStatus, ProductStatus as S
++from ..core.errors import not_found
++from ..core.storage import public_media_path
++from ..core.text import slugify
++from ..models import Category, Material, Product, ProductImage
++from ..schemas.catalog import MaterialOut
++from ..schemas.site import MaterialWithCount, OccasionDetail, SitemapData, SitemapEntry
++
++SITEMAP_PRODUCT_LIMIT = 45000  # one sitemap file holds at most 50,000 URLs
++
++_published = Product.status == S.PUBLISHED.value
++
++
++def _occasion_groups(db: Session) -> list[tuple[OccasionDetail, datetime | None]]:
++    rows = db.execute(
++        select(Product.occasion, func.count(Product.id), func.max(Product.updated_at))
++        .where(_published, Product.occasion.is_not(None))
++        .group_by(Product.occasion)
++    ).all()
++    groups: dict[str, list[tuple[str, int, datetime | None]]] = {}
++    for raw, count, updated in rows:
++        name = (raw or "").strip()
++        if name:
++            groups.setdefault(slugify(name, 100), []).append((raw, count, updated))
++    out = []
++    for slug, items in groups.items():
++        items.sort(key=lambda x: (-x[1], x[0]))
++        detail = OccasionDetail(slug=slug, name=items[0][0].strip(), count=sum(c for _, c, _ in items),
++                                values=[raw for raw, _, _ in items if "," not in raw])
++        out.append((detail, _latest(*(u for _, _, u in items))))
++    out.sort(key=lambda o: o[0].name.lower())
++    return out
++
++
++def occasions(db: Session) -> list[OccasionDetail]:
++    return [o for o, _ in _occasion_groups(db)]
++
++
++def occasion(db: Session, slug: str) -> OccasionDetail:
++    for o in occasions(db):
++        if o.slug == slug:
++            return o
++    raise not_found("Occasion")
++
++
++def material_detail(db: Session, slug: str) -> MaterialWithCount:
++    m = db.scalar(select(Material).where(Material.slug == slug, Material.is_active.is_(True)))
++    if m is None:
++        raise not_found("Fabric")
++    count = db.scalar(select(func.count(Product.id)).where(_published, Product.material_id == m.id)) or 0
++    return MaterialWithCount(**MaterialOut.model_validate(m).model_dump(), product_count=count)
++
++
++def _latest(*values: datetime | None) -> datetime | None:
++    present = [v for v in values if v is not None]
++    return max(present) if present else None
++
++
++def sitemap_data(db: Session) -> SitemapData:
++    products = db.execute(
++        select(Product.id, Product.slug, Product.updated_at, Product.published_at, Product.media_published_at)
++        .where(_published)
++        .order_by(Product.published_at.desc().nulls_last(), Product.id.desc())
++        .limit(SITEMAP_PRODUCT_LIMIT)
++    ).all()
++    first_image: dict[int, str] = {}
++    for pid, key in db.execute(
++        select(ProductImage.product_id, ProductImage.storage_key)
++        .join(Product, Product.id == ProductImage.product_id)
++        .where(_published, ProductImage.kind == ImageKind.ORIGINAL.value, ProductImage.status == ImageStatus.APPROVED.value)
++        .order_by(ProductImage.product_id, ProductImage.sort_order, ProductImage.id)
++    ):
++        first_image.setdefault(pid, key)
++
++    def grouped(model, fk):
++        return [
++            SitemapEntry(slug=slug, last_modified=_latest(own, newest))
++            for slug, own, newest in db.execute(
++                select(model.slug, model.updated_at, func.max(Product.updated_at))
++                .join(Product, fk == model.id)
++                .where(_published, model.is_active.is_(True))
++                .group_by(model.id)
++                .order_by(model.slug)
++            )
++        ]
++
++    return SitemapData(
++        products=[
++            SitemapEntry(slug=slug, last_modified=_latest(updated, published, media),
++                         image=public_media_path(first_image[pid]) if pid in first_image else None)
++            for pid, slug, updated, published, media in products
++        ],
++        categories=grouped(Category, Product.category_id),
++        materials=grouped(Material, Product.material_id),
++        occasions=[SitemapEntry(slug=o.slug, last_modified=last) for o, last in _occasion_groups(db)],
++    )
+diff --git a/backend/app/services/homepage.py b/backend/app/services/homepage.py
+new file mode 100644
+index 0000000..21cdf99
+--- /dev/null
++++ b/backend/app/services/homepage.py
+@@ -0,0 +1,406 @@
++"""Homepage CMS: a fixed registry of sections (order, visibility, optional heading),
++admin-managed banners with date windows, and Instagram post links.
++
++Images reuse the product image pipeline (decode, re-encode, strip metadata,
++random keys). Banner images are public only while the banner is live;
++Instagram thumbnails while the post is active. Admins preview with signed URLs.
++"""
++from datetime import datetime, timezone
++
++from fastapi import Request, UploadFile
++from sqlalchemy import and_, func, or_, select
++from sqlalchemy.orm import Session
++
++from ..core import audit
++from ..core.errors import AppError, conflict, not_found, unprocessable
++from ..core.security import CurrentUser
++from ..core.storage import get_storage, public_media_path, signed_media_path
++from ..models import HomepageBanner, HomepageSection, InstagramPost
++from ..schemas.site import (
++    HOMEPAGE_SECTIONS,
++    SECTION_KEYS,
++    BannerAdmin,
++    BannerIn,
++    BannerPublic,
++    HomepageAdmin,
++    HomepagePublic,
++    InstagramAdmin,
++    InstagramIn,
++    InstagramPublic,
++    OrderIn,
++    SectionAdmin,
++    SectionPublic,
++    SectionsUpdate,
++)
++from .images import read_limited
++
++SECTION_LABELS = dict(HOMEPAGE_SECTIONS)
++MAX_PUBLIC_BANNERS = 6
++MAX_PUBLIC_INSTAGRAM = 12
++MAX_BANNERS = 50
++MAX_INSTAGRAM = 100
++
++
++def utcnow() -> datetime:
++    return datetime.now(timezone.utc)
++
++
++# ---------------- sections ----------------
++def section_states(db: Session) -> list[SectionAdmin]:
++    """Every registry section in display order. Stored rows decide order and visibility;
++    a section with no row yet (e.g. newly added to the registry) sits after its
++    registry predecessor and is visible. Rows for unknown keys are ignored."""
++    rows = {r.key: r for r in db.scalars(select(HomepageSection)) if r.key in SECTION_LABELS}
++    order = [r.key for r in sorted(rows.values(), key=lambda r: (r.position, r.id))]
++    for idx, key in enumerate(SECTION_KEYS):
++        if key in rows:
++            continue
++        prev = next((SECTION_KEYS[j] for j in range(idx - 1, -1, -1) if SECTION_KEYS[j] in order), None)
++        order.insert(order.index(prev) + 1 if prev else 0, key)
++    return [
++        SectionAdmin(
++            key=key, label=SECTION_LABELS[key], position=pos,
++            is_visible=rows[key].is_visible if key in rows else True,
++            title=rows[key].title if key in rows else None,
++        )
++        for pos, key in enumerate(order)
++    ]
++
++
++def update_sections(db: Session, data: SectionsUpdate, actor: CurrentUser, request: Request | None) -> list[SectionAdmin]:
++    given = {s.key for s in data.sections}
++    rest = [s for s in section_states(db) if s.key not in given]
++    final = [(s.key, s.is_visible, s.title) for s in data.sections] + [(s.key, s.is_visible, s.title) for s in rest]
++    rows = {r.key: r for r in db.scalars(select(HomepageSection))}
++    for pos, (key, visible, title) in enumerate(final):
++        row = rows.get(key)
++        if row is None:
++            row = HomepageSection(key=key)
++            db.add(row)
++        row.position, row.is_visible, row.title = pos, visible, title
++    audit.record(
++        db, actor_id=actor.id, action="homepage.sections.update", entity_type="homepage", entity_id="sections",
++        details={"order": [k for k, _, _ in final], "hidden": [k for k, v, _ in final if not v],
++                 "titles": {k: t for k, _, t in final if t}},
++        request=request,
++    )
++    db.commit()
++    return section_states(db)
++
++
++# ---------------- shared image handling ----------------
++async def _store_single_image(files: list[UploadFile]) -> tuple:
++    if len(files) != 1:
++        raise AppError(422, "one_file", "Choose one image")
++    f = files[0]
++    data = await read_limited(f)
++    return get_storage().save_upload(data, f.content_type, f.filename)
++
++
++def _public(key: str | None) -> str | None:
++    return public_media_path(key) if key else None
++
++
++def _signed(key: str | None) -> str | None:
++    return signed_media_path(key) if key else None
++
++
++def media_visibility(db: Session, key: str) -> bool | None:
++    """None if `key` isn't a homepage image; otherwise whether it may be served publicly."""
++    b = db.scalar(select(HomepageBanner).where(or_(HomepageBanner.image_key == key, HomepageBanner.thumb_key == key)))
++    if b is not None:
++        return banner_status(b, utcnow()) == "live"
++    p = db.scalar(select(InstagramPost).where(or_(InstagramPost.image_key == key, InstagramPost.thumb_key == key)))
++    if p is not None:
++        return p.is_active
++    return None
++
++
++def _next_position(db: Session, model) -> int:
++    return (db.scalar(select(func.max(model.position))) or 0) + 1
++
++
++def _reorder(db: Session, model, data: OrderIn) -> list[int]:
++    rows = list(db.scalars(select(model).order_by(model.position, model.id)))
++    by_id = {r.id: r for r in rows}
++    if len(set(data.ids)) != len(data.ids) or set(data.ids) - set(by_id):
++        raise unprocessable("The list contains unknown or repeated items", code="invalid_order")
++    order = list(data.ids) + [r.id for r in rows if r.id not in data.ids]
++    for pos, rid in enumerate(order):
++        by_id[rid].position = pos
++    return order
++
++
++# ---------------- banners ----------------
++def banner_status(b: HomepageBanner, now: datetime) -> str:
++    if not b.is_active:
++        return "hidden"
++    if b.starts_at is not None and b.starts_at > now:
++        return "scheduled"
++    if b.ends_at is not None and b.ends_at <= now:
++        return "ended"
++    return "live"
++
++
++def _live_banners(now: datetime):
++    return and_(
++        HomepageBanner.is_active.is_(True),
++        or_(HomepageBanner.starts_at.is_(None), HomepageBanner.starts_at <= now),
++        or_(HomepageBanner.ends_at.is_(None), HomepageBanner.ends_at > now),
++    )
++
++
++def banner_public(b: HomepageBanner) -> BannerPublic:
++    return BannerPublic(
++        id=b.id, title=b.title, subtitle=b.subtitle, link_path=b.link_path, link_label=b.link_label,
++        image_url=_public(b.image_key), thumb_url=_public(b.thumb_key),
++        image_width=b.image_width, image_height=b.image_height, image_alt=b.image_alt,
++    )
++
++
++def banner_admin(b: HomepageBanner, now: datetime | None = None) -> BannerAdmin:
++    return BannerAdmin(
++        id=b.id, title=b.title, subtitle=b.subtitle, link_path=b.link_path, link_label=b.link_label,
++        image_url=_signed(b.image_key), thumb_url=_signed(b.thumb_key),
++        image_width=b.image_width, image_height=b.image_height, image_alt=b.image_alt,
++        starts_at=b.starts_at, ends_at=b.ends_at, is_active=b.is_active, position=b.position,
++        status=banner_status(b, now or utcnow()), created_at=b.created_at, updated_at=b.updated_at,
++    )
++
++
++def get_banner(db: Session, banner_id: int) -> HomepageBanner:
++    b = db.get(HomepageBanner, banner_id)
++    if b is None:
++        raise not_found("Banner")
++    return b
++
++
++BANNER_FIELDS = ("title", "subtitle", "link_path", "link_label", "image_alt", "starts_at", "ends_at", "is_active")
++
++
++def _audit_value(v):
++    return v.isoformat() if isinstance(v, datetime) else v
++
++
++def create_banner(db: Session, data: BannerIn, actor: CurrentUser, request: Request | None) -> HomepageBanner:
++    if (db.scalar(select(func.count(HomepageBanner.id))) or 0) >= MAX_BANNERS:
++        raise conflict(f"There can be at most {MAX_BANNERS} banners. Delete old ones first.", "too_many_banners")
++    b = HomepageBanner(**{f: getattr(data, f) for f in BANNER_FIELDS}, position=_next_position(db, HomepageBanner),
++                       created_by_id=actor.id, updated_by_id=actor.id)
++    db.add(b)
++    db.flush()
++    audit.record(db, actor_id=actor.id, action="homepage.banner.create", entity_type="homepage_banner", entity_id=b.id,
++                 details={f: _audit_value(getattr(data, f)) for f in BANNER_FIELDS}, request=request)
++    db.commit()
++    db.refresh(b)
++    return b
++
++
++def update_banner(db: Session, b: HomepageBanner, data: BannerIn, actor: CurrentUser, request: Request | None) -> HomepageBanner:
++    changes = {}
++    for f in BANNER_FIELDS:
++        old, new = getattr(b, f), getattr(data, f)
++        if old != new:
++            changes[f] = [_audit_value(old), _audit_value(new)]
++            setattr(b, f, new)
++    if changes:
++        b.updated_by_id = actor.id
++        audit.record(db, actor_id=actor.id, action="homepage.banner.update", entity_type="homepage_banner",
++                     entity_id=b.id, details={"changes": changes}, request=request)
++        db.commit()
++        db.refresh(b)
++    return b
++
++
++async def set_banner_image(db: Session, b: HomepageBanner, files: list[UploadFile], actor: CurrentUser,
++                           request: Request | None) -> HomepageBanner:
++    stored = await _store_single_image(files)
++    old = [k for k in (b.image_key, b.thumb_key) if k]
++    try:
++        b.image_key, b.thumb_key = stored.storage_key, stored.thumb_key
++        b.image_width, b.image_height = stored.width, stored.height
++        b.updated_by_id = actor.id
++        audit.record(db, actor_id=actor.id, action="homepage.banner.image", entity_type="homepage_banner",
++                     entity_id=b.id, details={"replaced": bool(old), "width": stored.width, "height": stored.height},
++                     request=request)
++        db.commit()
++    except Exception:
++        db.rollback()
++        get_storage().delete(stored.storage_key, stored.thumb_key)
++        raise
++    get_storage().delete(*old)
++    db.refresh(b)
++    return b
++
++
++def remove_banner_image(db: Session, b: HomepageBanner, actor: CurrentUser, request: Request | None) -> HomepageBanner:
++    old = [k for k in (b.image_key, b.thumb_key) if k]
++    if not old:
++        return b
++    b.image_key = b.thumb_key = None
++    b.image_width = b.image_height = None
++    b.updated_by_id = actor.id
++    audit.record(db, actor_id=actor.id, action="homepage.banner.image_remove", entity_type="homepage_banner",
++                 entity_id=b.id, request=request)
++    db.commit()
++    get_storage().delete(*old)
++    db.refresh(b)
++    return b
++
++
++def delete_banner(db: Session, b: HomepageBanner, actor: CurrentUser, request: Request | None) -> None:
++    keys = [k for k in (b.image_key, b.thumb_key) if k]
++    audit.record(db, actor_id=actor.id, action="homepage.banner.delete", entity_type="homepage_banner",
++                 entity_id=b.id, details={"title": b.title}, request=request)
++    db.delete(b)
++    db.commit()
++    get_storage().delete(*keys)
++
++
++def reorder_banners(db: Session, data: OrderIn, actor: CurrentUser, request: Request | None) -> None:
++    order = _reorder(db, HomepageBanner, data)
++    audit.record(db, actor_id=actor.id, action="homepage.banner.reorder", entity_type="homepage",
++                 entity_id="banners", details={"order": order}, request=request)
++    db.commit()
++
++
++# ---------------- Instagram ----------------
++def instagram_public(p: InstagramPost) -> InstagramPublic:
++    return InstagramPublic(id=p.id, url=p.url, caption=p.caption, thumb_url=_public(p.thumb_key),
++                           image_width=p.image_width, image_height=p.image_height)
++
++
++def instagram_admin(p: InstagramPost) -> InstagramAdmin:
++    return InstagramAdmin(id=p.id, url=p.url, caption=p.caption, thumb_url=_signed(p.thumb_key),
++                          image_width=p.image_width, image_height=p.image_height, is_active=p.is_active,
++                          position=p.position, created_at=p.created_at, updated_at=p.updated_at)
++
++
++def get_instagram(db: Session, post_id: int) -> InstagramPost:
++    p = db.get(InstagramPost, post_id)
++    if p is None:
++        raise not_found("Instagram link")
++    return p
++
++
++INSTAGRAM_FIELDS = ("url", "caption", "is_active")
++
++
++def _ensure_unique_url(db: Session, url: str, exclude_id: int | None = None) -> None:
++    q = select(InstagramPost.id).where(InstagramPost.url == url)
++    if exclude_id:
++        q = q.where(InstagramPost.id != exclude_id)
++    if db.scalar(q):
++        raise conflict("This Instagram link is already on the homepage list", "duplicate_url")
++
++
++def create_instagram(db: Session, data: InstagramIn, actor: CurrentUser, request: Request | None) -> InstagramPost:
++    if (db.scalar(select(func.count(InstagramPost.id))) or 0) >= MAX_INSTAGRAM:
++        raise conflict(f"There can be at most {MAX_INSTAGRAM} Instagram links. Delete old ones first.", "too_many_posts")
++    _ensure_unique_url(db, data.url)
++    p = InstagramPost(**{f: getattr(data, f) for f in INSTAGRAM_FIELDS}, position=_next_position(db, InstagramPost),
++                      created_by_id=actor.id, updated_by_id=actor.id)
++    db.add(p)
++    db.flush()
++    audit.record(db, actor_id=actor.id, action="homepage.instagram.create", entity_type="instagram_post",
++                 entity_id=p.id, details={f: getattr(data, f) for f in INSTAGRAM_FIELDS}, request=request)
++    db.commit()
++    db.refresh(p)
++    return p
++
++
++def update_instagram(db: Session, p: InstagramPost, data: InstagramIn, actor: CurrentUser, request: Request | None) -> InstagramPost:
++    _ensure_unique_url(db, data.url, exclude_id=p.id)
++    changes = {}
++    for f in INSTAGRAM_FIELDS:
++        old, new = getattr(p, f), getattr(data, f)
++        if old != new:
++            changes[f] = [old, new]
++            setattr(p, f, new)
++    if changes:
++        p.updated_by_id = actor.id
++        audit.record(db, actor_id=actor.id, action="homepage.instagram.update", entity_type="instagram_post",
++                     entity_id=p.id, details={"changes": changes}, request=request)
++        db.commit()
++        db.refresh(p)
++    return p
++
++
++async def set_instagram_image(db: Session, p: InstagramPost, files: list[UploadFile], actor: CurrentUser,
++                              request: Request | None) -> InstagramPost:
++    stored = await _store_single_image(files)
++    old = [k for k in (p.image_key, p.thumb_key) if k]
++    try:
++        p.image_key, p.thumb_key = stored.storage_key, stored.thumb_key
++        p.image_width, p.image_height = stored.width, stored.height
++        p.updated_by_id = actor.id
++        audit.record(db, actor_id=actor.id, action="homepage.instagram.image", entity_type="instagram_post",
++                     entity_id=p.id, details={"replaced": bool(old)}, request=request)
++        db.commit()
++    except Exception:
++        db.rollback()
++        get_storage().delete(stored.storage_key, stored.thumb_key)
++        raise
++    get_storage().delete(*old)
++    db.refresh(p)
++    return p
++
++
++def remove_instagram_image(db: Session, p: InstagramPost, actor: CurrentUser, request: Request | None) -> InstagramPost:
++    old = [k for k in (p.image_key, p.thumb_key) if k]
++    if not old:
++        return p
++    p.image_key = p.thumb_key = None
++    p.image_width = p.image_height = None
++    p.updated_by_id = actor.id
++    audit.record(db, actor_id=actor.id, action="homepage.instagram.image_remove", entity_type="instagram_post",
++                 entity_id=p.id, request=request)
++    db.commit()
++    get_storage().delete(*old)
++    db.refresh(p)
++    return p
++
++
++def delete_instagram(db: Session, p: InstagramPost, actor: CurrentUser, request: Request | None) -> None:
++    keys = [k for k in (p.image_key, p.thumb_key) if k]
++    audit.record(db, actor_id=actor.id, action="homepage.instagram.delete", entity_type="instagram_post",
++                 entity_id=p.id, details={"url": p.url}, request=request)
++    db.delete(p)
++    db.commit()
++    get_storage().delete(*keys)
++
++
++def reorder_instagram(db: Session, data: OrderIn, actor: CurrentUser, request: Request | None) -> None:
++    order = _reorder(db, InstagramPost, data)
++    audit.record(db, actor_id=actor.id, action="homepage.instagram.reorder", entity_type="homepage",
++                 entity_id="instagram", details={"order": order}, request=request)
++    db.commit()
++
++
++# ---------------- assembled views ----------------
++def public_homepage(db: Session) -> HomepagePublic:
++    now = utcnow()
++    banners = db.scalars(
++        select(HomepageBanner).where(_live_banners(now))
++        .order_by(HomepageBanner.position, HomepageBanner.id).limit(MAX_PUBLIC_BANNERS)
++    )
++    posts = db.scalars(
++        select(InstagramPost).where(InstagramPost.is_active.is_(True))
++        .order_by(InstagramPost.position, InstagramPost.id).limit(MAX_PUBLIC_INSTAGRAM)
++    )
++    return HomepagePublic(
++        sections=[SectionPublic(key=s.key, title=s.title) for s in section_states(db) if s.is_visible],
++        banners=[banner_public(b) for b in banners],
++        instagram=[instagram_public(p) for p in posts],
++    )
++
++
++def admin_homepage(db: Session) -> HomepageAdmin:
++    now = utcnow()
++    banners = db.scalars(select(HomepageBanner).order_by(HomepageBanner.position, HomepageBanner.id))
++    posts = db.scalars(select(InstagramPost).order_by(InstagramPost.position, InstagramPost.id))
++    return HomepageAdmin(
++        sections=section_states(db),
++        banners=[banner_admin(b, now) for b in banners],
++        instagram=[instagram_admin(p) for p in posts],
++    )
+diff --git a/backend/app/services/site_settings.py b/backend/app/services/site_settings.py
+new file mode 100644
+index 0000000..14d697e
+--- /dev/null
++++ b/backend/app/services/site_settings.py
+@@ -0,0 +1,132 @@
++"""Business settings: one database row, created from environment defaults on first read.
++
++Admins edit it from the console; `/site` and the WhatsApp links read from it,
++so contact details change without a deployment.
++"""
++import re
++
++from fastapi import Request
++from sqlalchemy import select
++from sqlalchemy.dialects.postgresql import insert as pg_insert
++from sqlalchemy.orm import Session
++
++from ..core import audit
++from ..core.config import get_settings
++from ..core.errors import unprocessable
++from ..core.security import CurrentUser
++from ..models import SiteSettings, User
++from ..models.site import SITE_SETTINGS_ID, SOLD_OUT_POLICIES
++from ..schemas.common import UserRef
++from ..schemas.site import REQUIRED_SETTINGS, PublicSiteInfo, SiteSettingsOut, SiteSettingsPatch
++
++FALLBACK_WHATSAPP = "919000000000"
++
++
++def _clip(v: str | None, n: int) -> str | None:
++    v = (v or "").strip()
++    return v[:n] if v else None
++
++
++def _env_defaults() -> dict:
++    s = get_settings()
++    digits = re.sub(r"\D", "", s.whatsapp_number or "")
++    return {
++        "id": SITE_SETTINGS_ID,
++        "store_name": _clip(s.store_name, 80) or "Handlooms",
++        "whatsapp_number": digits[:15] if len(digits) >= 8 else FALLBACK_WHATSAPP,
++        "phone": _clip(s.store_phone, 32),
++        "email": _clip(s.store_email, 255),
++        "address": _clip(s.store_address, 300),
++        "opening_hours": _clip(s.store_hours, 300),
++        "sold_out_policy": "show",
++    }
++
++
++def get_site_settings(db: Session) -> SiteSettings:
++    """The settings row. The first call creates it from the environment (safe under concurrency)."""
++    row = db.get(SiteSettings, SITE_SETTINGS_ID)
++    if row is None:
++        db.execute(pg_insert(SiteSettings).values(**_env_defaults()).on_conflict_do_nothing(index_elements=["id"]))
++        db.commit()
++        row = db.get(SiteSettings, SITE_SETTINGS_ID)
++    return row
++
++
++def _peek(db: Session | None) -> SiteSettings | None:
++    """Read the row without creating it (for code paths that must not write)."""
++    if db is None:
++        return None
++    return db.scalar(select(SiteSettings).where(SiteSettings.id == SITE_SETTINGS_ID))
++
++
++def get_sold_out_policy(db: Session) -> str:
++    """'show' (default), 'demote' or 'hide': how sold-out sarees appear in public listings.
++
++    Read-only and cheap; the catalogue code calls this to apply the policy.
++    """
++    policy = db.scalar(select(SiteSettings.sold_out_policy).where(SiteSettings.id == SITE_SETTINGS_ID))
++    return policy if policy in SOLD_OUT_POLICIES else "show"
++
++
++def whatsapp_contact(db: Session | None) -> tuple[str, str]:
++    """(wa.me number, store name) for pre-filled chats; environment values until settings exist."""
++    row = _peek(db)
++    if row is not None:
++        return row.whatsapp_number, row.store_name
++    d = _env_defaults()
++    return d["whatsapp_number"], d["store_name"]
++
++
++def settings_out(db: Session, row: SiteSettings) -> SiteSettingsOut:
++    by = db.get(User, row.updated_by_id) if row.updated_by_id else None
++    return SiteSettingsOut(
++        store_name=row.store_name, whatsapp_number=row.whatsapp_number, phone=row.phone, email=row.email,
++        address=row.address, opening_hours=row.opening_hours, instagram_url=row.instagram_url,
++        facebook_url=row.facebook_url, youtube_url=row.youtube_url, announcement_text=row.announcement_text,
++        sold_out_policy=row.sold_out_policy, updated_at=row.updated_at,
++        updated_by=UserRef(id=by.id, full_name=by.full_name, email=by.email) if by else None,
++    )
++
++
++def public_site_info(db: Session) -> PublicSiteInfo:
++    row = get_site_settings(db)
++    return PublicSiteInfo(
++        whatsapp_number=row.whatsapp_number,
++        store_email=row.email or "",
++        store_phone=row.phone or "",
++        store_address=row.address or "",
++        store_name=row.store_name,
++        opening_hours=row.opening_hours,
++        instagram_url=row.instagram_url,
++        facebook_url=row.facebook_url,
++        youtube_url=row.youtube_url,
++        announcement_text=row.announcement_text,
++    )
++
++
++def update_site_settings(
++    db: Session, data: SiteSettingsPatch, actor: CurrentUser, request: Request | None
++) -> SiteSettings:
++    row = get_site_settings(db)
++    errors = [
++        {"field": f, "message": "This can't be empty"}
++        for f in sorted(data.model_fields_set & REQUIRED_SETTINGS)
++        if getattr(data, f) is None
++    ]
++    if errors:
++        raise unprocessable("Some fields are missing or invalid", details=errors)
++    changes: dict[str, list] = {}
++    for field in sorted(data.model_fields_set):
++        new = getattr(data, field)
++        new = str(new).lower() if field == "email" and new is not None else new
++        old = getattr(row, field)
++        if new != old:
++            changes[field] = [old, new]
++            setattr(row, field, new)
++    if changes:
++        row.updated_by_id = actor.id
++        audit.record(db, actor_id=actor.id, action="site_settings.update", entity_type="site_settings",
++                     entity_id=row.id, details={"changes": changes}, request=request)
++        db.commit()
++        db.refresh(row)
++    return row

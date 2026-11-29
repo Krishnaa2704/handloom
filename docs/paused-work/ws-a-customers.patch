@@ -1,0 +1,830 @@
+diff --git a/backend/alembic/versions/0004_customers.py b/backend/alembic/versions/0004_customers.py
+new file mode 100644
+index 0000000..1640c3f
+--- /dev/null
++++ b/backend/alembic/versions/0004_customers.py
+@@ -0,0 +1,109 @@
++"""optional customer accounts: profiles, synced wishlists, deletion requests
++
++Additive. Customers get their own tables, separate from staff `users`, and
++enquiries gain a nullable link to the customer who sent them while signed in.
++Existing enquiries stay unlinked: guest enquiries are never matched to accounts
++by email or phone.
++
++Revision ID: 0004_customers
++Revises: 0003
++Create Date: 2026-11-29
++"""
++from typing import Sequence, Union
++
++import sqlalchemy as sa
++from alembic import op
++
++revision: str = "0004_customers"
++down_revision: Union[str, None] = "0003"
++branch_labels: Union[str, Sequence[str], None] = None
++depends_on: Union[str, Sequence[str], None] = None
++
++
++def _timestamps() -> list[sa.Column]:
++    return [
++        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
++        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
++    ]
++
++
++def upgrade() -> None:
++    op.create_table(
++        "customers",
++        sa.Column("id", sa.Integer(), nullable=False),
++        sa.Column("firebase_uid", sa.String(128), nullable=False),
++        sa.Column("email", sa.String(255), nullable=True),
++        sa.Column("email_verified", sa.Boolean(), server_default=sa.false(), nullable=False),
++        sa.Column("last_seen_at", sa.DateTime(timezone=True), nullable=True),
++        *_timestamps(),
++        sa.PrimaryKeyConstraint("id"),
++        sa.UniqueConstraint("firebase_uid", name="uq_customers_firebase_uid"),
++    )
++    op.create_index("ix_customers_email", "customers", ["email"])
++
++    op.create_table(
++        "customer_profiles",
++        sa.Column("customer_id", sa.Integer(), nullable=False),
++        sa.Column("full_name", sa.String(120), nullable=True),
++        sa.Column("phone", sa.String(32), nullable=True),
++        sa.Column("city", sa.String(120), nullable=True),
++        sa.Column("marketing_consent", sa.Boolean(), server_default=sa.false(), nullable=False),
++        sa.Column("marketing_consent_at", sa.DateTime(timezone=True), nullable=True),
++        *_timestamps(),
++        sa.ForeignKeyConstraint(["customer_id"], ["customers.id"], ondelete="CASCADE"),
++        sa.PrimaryKeyConstraint("customer_id"),
++    )
++
++    op.create_table(
++        "customer_wishlist_items",
++        sa.Column("customer_id", sa.Integer(), nullable=False),
++        sa.Column("product_id", sa.Integer(), nullable=False),
++        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
++        sa.ForeignKeyConstraint(["customer_id"], ["customers.id"], ondelete="CASCADE"),
++        sa.ForeignKeyConstraint(["product_id"], ["products.id"], ondelete="CASCADE"),
++        sa.PrimaryKeyConstraint("customer_id", "product_id"),
++    )
++    op.create_index("ix_customer_wishlist_items_product_id", "customer_wishlist_items", ["product_id"])
++
++    op.create_table(
++        "customer_deletion_requests",
++        sa.Column("id", sa.Integer(), nullable=False),
++        sa.Column("customer_id", sa.Integer(), nullable=False),
++        sa.Column("status", sa.String(12), server_default="pending", nullable=False),
++        sa.Column("reason", sa.Text(), nullable=True),
++        sa.Column("requested_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
++        sa.Column("handled_at", sa.DateTime(timezone=True), nullable=True),
++        sa.Column("handled_by_id", sa.Integer(), nullable=True),
++        sa.Column("handling_note", sa.Text(), nullable=True),
++        sa.CheckConstraint("status IN ('pending', 'handled')", name="ck_customer_deletion_requests_status"),
++        sa.CheckConstraint("status = 'pending' OR handled_at IS NOT NULL", name="ck_customer_deletion_requests_handled_at"),
++        sa.ForeignKeyConstraint(["customer_id"], ["customers.id"], ondelete="CASCADE"),
++        sa.ForeignKeyConstraint(["handled_by_id"], ["users.id"], ondelete="SET NULL"),
++        sa.PrimaryKeyConstraint("id"),
++    )
++    op.create_index("ix_customer_deletion_requests_customer_id", "customer_deletion_requests", ["customer_id"])
++    op.create_index(
++        "uq_customer_deletion_requests_pending", "customer_deletion_requests", ["customer_id"], unique=True,
++        postgresql_where=sa.text("status = 'pending'"),
++    )
++
++    op.add_column("enquiries", sa.Column("customer_id", sa.Integer(), nullable=True))
++    op.create_foreign_key(
++        "fk_enquiries_customer_id_customers", "enquiries", "customers", ["customer_id"], ["id"], ondelete="SET NULL"
++    )
++    op.create_index("ix_enquiries_customer_id", "enquiries", ["customer_id"])
++
++
++def downgrade() -> None:
++    # Removes customer accounts. Enquiries themselves are kept; only their account link goes.
++    op.drop_index("ix_enquiries_customer_id", table_name="enquiries")
++    op.drop_constraint("fk_enquiries_customer_id_customers", "enquiries", type_="foreignkey")
++    op.drop_column("enquiries", "customer_id")
++    op.drop_index("uq_customer_deletion_requests_pending", table_name="customer_deletion_requests")
++    op.drop_index("ix_customer_deletion_requests_customer_id", table_name="customer_deletion_requests")
++    op.drop_table("customer_deletion_requests")
++    op.drop_index("ix_customer_wishlist_items_product_id", table_name="customer_wishlist_items")
++    op.drop_table("customer_wishlist_items")
++    op.drop_table("customer_profiles")
++    op.drop_index("ix_customers_email", table_name="customers")
++    op.drop_table("customers")
+diff --git a/backend/app/core/enums.py b/backend/app/core/enums.py
+index 32b0485..b0f7327 100644
+--- a/backend/app/core/enums.py
++++ b/backend/app/core/enums.py
+@@ -5,6 +5,10 @@ from enum import StrEnum
+ class RoleName(StrEnum):
+     ADMIN = "admin"
+     WORKER = "worker"
++    # Self-registered shoppers. Stored in `customers`, never in `user_roles`, so
++    # signing up can't grant staff access. Customer routes use
++    # `app.core.customer_auth`; staff routes use `app.core.security`.
++    CUSTOMER = "customer"
+ 
+ 
+ class ProductStatus(StrEnum):
+@@ -80,6 +84,11 @@ class EnquiryType(StrEnum):
+     WHOLESALE = "wholesale"
+ 
+ 
++class DeletionRequestStatus(StrEnum):
++    PENDING = "pending"
++    HANDLED = "handled"
++
++
+ def values(enum_cls) -> str:
+     """SQL literal list for CHECK constraints."""
+     return ", ".join(f"'{m.value}'" for m in enum_cls)
+diff --git a/backend/app/models/__init__.py b/backend/app/models/__init__.py
+index 9f5fbc0..f081674 100644
+--- a/backend/app/models/__init__.py
++++ b/backend/app/models/__init__.py
+@@ -2,6 +2,7 @@
+ from .ai import AIGenerationJob, AIGenerationOutput
+ from .audit import AuditLog
+ from .catalog import Category, Color, Material, Tag
++from .customer import Customer, CustomerDeletionRequest, CustomerProfile, CustomerWishlistItem
+ from .engagement import Enquiry, EnquiryItem, NewsletterSubscriber
+ from .product import Product, ProductImage, ProductVariant, product_secondary_colors, product_tags
+ from .user import Role, User, user_roles
+@@ -13,6 +14,10 @@ __all__ = [
+     "AuditLog",
+     "Category",
+     "Color",
++    "Customer",
++    "CustomerDeletionRequest",
++    "CustomerProfile",
++    "CustomerWishlistItem",
+     "Enquiry",
+     "EnquiryItem",
+     "Material",
+diff --git a/backend/app/models/customer.py b/backend/app/models/customer.py
+new file mode 100644
+index 0000000..bc95960
+--- /dev/null
++++ b/backend/app/models/customer.py
+@@ -0,0 +1,105 @@
++"""Optional storefront accounts for shoppers.
++
++Customers are kept apart from staff: staff are `users` with roles that an admin
++grants, customers are created here on their first sign-in. The same Firebase
++login can have both records, and neither one grants anything in the other area.
++"""
++from datetime import datetime
++
++from sqlalchemy import (
++    Boolean,
++    CheckConstraint,
++    DateTime,
++    ForeignKey,
++    Index,
++    Integer,
++    String,
++    Text,
++    UniqueConstraint,
++    false,
++    func,
++    text,
++)
++from sqlalchemy.orm import Mapped, mapped_column, relationship
++
++from ..core.enums import DeletionRequestStatus, values
++from ..database import Base
++from .base import TimestampMixin
++from .user import User
++
++
++class Customer(TimestampMixin, Base):
++    __tablename__ = "customers"
++    __table_args__ = (UniqueConstraint("firebase_uid", name="uq_customers_firebase_uid"),)
++
++    id: Mapped[int] = mapped_column(Integer, primary_key=True)
++    firebase_uid: Mapped[str] = mapped_column(String(128), nullable=False)
++    # Copied from the sign-in token so staff can see who the account belongs to.
++    # Never used to link enquiries or other records.
++    email: Mapped[str | None] = mapped_column(String(255), index=True)
++    email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
++    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
++
++    profile: Mapped["CustomerProfile"] = relationship(
++        back_populates="customer", cascade="all, delete-orphan", lazy="joined"
++    )
++
++
++class CustomerProfile(TimestampMixin, Base):
++    __tablename__ = "customer_profiles"
++
++    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), primary_key=True)
++    full_name: Mapped[str | None] = mapped_column(String(120))
++    phone: Mapped[str | None] = mapped_column(String(32))
++    city: Mapped[str | None] = mapped_column(String(120))
++    # Promotional messages only. Replies to the customer's own enquiries never depend on it.
++    marketing_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
++    # When the customer last made the choice above (gave or withdrew consent); null until they choose.
++    marketing_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
++
++    customer: Mapped[Customer] = relationship(back_populates="profile")
++
++
++class CustomerWishlistItem(Base):
++    __tablename__ = "customer_wishlist_items"
++
++    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), primary_key=True)
++    product_id: Mapped[int] = mapped_column(
++        ForeignKey("products.id", ondelete="CASCADE"), primary_key=True, index=True
++    )
++    created_at: Mapped[datetime] = mapped_column(
++        DateTime(timezone=True), server_default=func.now(), nullable=False
++    )
++
++
++class CustomerDeletionRequest(Base):
++    """A customer asked for their account and data to be deleted. Staff carry it out and mark it handled."""
++
++    __tablename__ = "customer_deletion_requests"
++    __table_args__ = (
++        CheckConstraint(f"status IN ({values(DeletionRequestStatus)})", name="ck_customer_deletion_requests_status"),
++        CheckConstraint("status = 'pending' OR handled_at IS NOT NULL", name="ck_customer_deletion_requests_handled_at"),
++        # At most one open request per customer; asking again returns the open one.
++        Index(
++            "uq_customer_deletion_requests_pending", "customer_id", unique=True,
++            postgresql_where=text("status = 'pending'"),
++        ),
++    )
++
++    id: Mapped[int] = mapped_column(Integer, primary_key=True)
++    customer_id: Mapped[int] = mapped_column(
++        ForeignKey("customers.id", ondelete="CASCADE"), nullable=False, index=True
++    )
++    status: Mapped[str] = mapped_column(
++        String(12), default=DeletionRequestStatus.PENDING.value,
++        server_default=DeletionRequestStatus.PENDING.value, nullable=False,
++    )
++    reason: Mapped[str | None] = mapped_column(Text)
++    requested_at: Mapped[datetime] = mapped_column(
++        DateTime(timezone=True), server_default=func.now(), nullable=False
++    )
++    handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
++    handled_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
++    handling_note: Mapped[str | None] = mapped_column(Text)
++
++    handled_by: Mapped[User | None] = relationship(lazy="joined")
+diff --git a/backend/app/models/engagement.py b/backend/app/models/engagement.py
+index aaa4583..2a042a9 100644
+--- a/backend/app/models/engagement.py
++++ b/backend/app/models/engagement.py
+@@ -44,6 +44,11 @@ class Enquiry(TimestampMixin, Base):
+     quoted_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+     quote_valid_until: Mapped[date | None] = mapped_column(Date)
+     handled_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
++    # Set only when the enquiry was sent while signed in to a customer account. Guest
++    # enquiries are never linked later by email or phone, which nobody has verified.
++    customer_id: Mapped[int | None] = mapped_column(
++        ForeignKey("customers.id", ondelete="SET NULL", name="fk_enquiries_customer_id_customers"), index=True
++    )
+ 
+     items: Mapped[list["EnquiryItem"]] = relationship(
+         back_populates="enquiry", cascade="all, delete-orphan", lazy="selectin"
+diff --git a/backend/app/schemas/customer.py b/backend/app/schemas/customer.py
+new file mode 100644
+index 0000000..119867a
+--- /dev/null
++++ b/backend/app/schemas/customer.py
+@@ -0,0 +1,189 @@
++"""Customer account API (`/me/...`) and the admin view of customers."""
++import re
++from datetime import datetime
++from typing import Annotated
++
++from pydantic import BaseModel, ConfigDict, Field, field_validator
++
++from .product import ProductCard
++
++WISHLIST_MAX = 200
++PHONE_RE = re.compile(r"^[0-9+()\-\s]{7,32}$")
++
++
++def _clean(v: str | None) -> str | None:
++    if v is None:
++        return None
++    v = " ".join(v.split())
++    return v or None
++
++
++# ---------------- profile ----------------
++class CustomerProfileOut(BaseModel):
++    email: str | None
++    email_verified: bool
++    full_name: str | None
++    phone: str | None
++    city: str | None
++    marketing_consent: bool
++    marketing_consent_at: datetime | None
++    joined_at: datetime
++    # Set while a deletion request is waiting for staff.
++    deletion_requested_at: datetime | None
++
++
++class CustomerProfileUpdate(BaseModel):
++    # Unknown fields (roles, email, ids...) are rejected rather than ignored: nothing the
++    # browser sends can change who the customer is or what they may do.
++    model_config = ConfigDict(extra="forbid")
++
++    full_name: str | None = Field(default=None, max_length=120)
++    phone: str | None = Field(default=None, max_length=32)
++    city: str | None = Field(default=None, max_length=120)
++    marketing_consent: bool | None = None
++
++    @field_validator("full_name", "city")
++    @classmethod
++    def tidy(cls, v):
++        return _clean(v)
++
++    @field_validator("full_name")
++    @classmethod
++    def name_length(cls, v):
++        if v is not None and len(v) < 2:
++            raise ValueError("Enter your full name")
++        return v
++
++    @field_validator("phone")
++    @classmethod
++    def phone_format(cls, v):
++        v = _clean(v)
++        if v is not None and not PHONE_RE.match(v):
++            raise ValueError("Enter a phone number using digits, spaces, + or -")
++        return v
++
++
++# ---------------- wishlist ----------------
++class WishlistIn(BaseModel):
++    model_config = ConfigDict(extra="forbid")
++
++    # Newest first, as the browser keeps them. Merged with what the account already holds.
++    product_ids: list[Annotated[int, Field(ge=1)]] = Field(default_factory=list, max_length=WISHLIST_MAX)
++
++
++class WishlistOut(BaseModel):
++    """Published sarees only; anything unpublished since it was saved is left out."""
++
++    product_ids: list[int]
++    items: list[ProductCard]
++
++
++# ---------------- enquiries ----------------
++class MyEnquiryItemOut(BaseModel):
++    product_name: str
++    product_sku: str
++    product_slug: str
++    variant_name: str | None
++    quantity: int
++    price_at_enquiry: str
++    # Whether the saree can still be viewed in the shop.
++    product_available: bool
++
++
++class MyEnquiryOut(BaseModel):
++    reference: str
++    enquiry_type: str
++    channel: str
++    status: str
++    message: str | None
++    created_at: datetime
++    items: list[MyEnquiryItemOut]
++
++
++# ---------------- privacy ----------------
++class DeletionRequestIn(BaseModel):
++    model_config = ConfigDict(extra="forbid")
++
++    reason: str | None = Field(default=None, max_length=1000)
++
++
++class DeletionRequestOut(BaseModel):
++    status: str
++    requested_at: datetime
++    handled_at: datetime | None
++
++
++class ExportAccount(BaseModel):
++    email: str | None
++    email_verified: bool
++    joined_at: datetime
++    last_seen_at: datetime | None
++
++
++class ExportProfile(BaseModel):
++    full_name: str | None
++    phone: str | None
++    city: str | None
++    marketing_consent: bool
++    marketing_consent_at: datetime | None
++    updated_at: datetime
++
++
++class ExportWishlistItem(BaseModel):
++    product_id: int
++    name: str
++    slug: str
++    added_at: datetime
++
++
++class ExportEnquiry(BaseModel):
++    reference: str
++    enquiry_type: str
++    channel: str
++    status: str
++    created_at: datetime
++    # Contact details exactly as entered on the enquiry.
++    name: str | None
++    email: str | None
++    phone: str | None
++    city: str | None
++    business_name: str | None
++    message: str | None
++    items: list[MyEnquiryItemOut]
++
++
++class CustomerExport(BaseModel):
++    exported_at: datetime
++    account: ExportAccount
++    profile: ExportProfile
++    wishlist: list[ExportWishlistItem]
++    enquiries: list[ExportEnquiry]
++    deletion_requests: list[DeletionRequestOut]
++
++
++# ---------------- admin ----------------
++class AdminDeletionRequestOut(BaseModel):
++    id: int
++    requested_at: datetime
++    reason: str | None
++
++
++class AdminCustomerOut(BaseModel):
++    id: int
++    email: str | None
++    email_verified: bool
++    full_name: str | None
++    phone: str | None
++    city: str | None
++    marketing_consent: bool
++    marketing_consent_at: datetime | None
++    joined_at: datetime
++    last_seen_at: datetime | None
++    enquiry_count: int
++    pending_deletion_request: AdminDeletionRequestOut | None
++
++
++class DeletionHandledIn(BaseModel):
++    model_config = ConfigDict(extra="forbid")
++
++    note: str | None = Field(default=None, max_length=1000)
+diff --git a/backend/app/services/customers.py b/backend/app/services/customers.py
+new file mode 100644
+index 0000000..3859e63
+--- /dev/null
++++ b/backend/app/services/customers.py
+@@ -0,0 +1,337 @@
++"""Customer accounts: created on first sign-in; profile, synced wishlist, own enquiries and privacy requests.
++
++Nothing here reads or writes staff records or roles. A customer is identified
++only by their Firebase login; email addresses and phone numbers are never used
++to find or link records, because nobody has verified them.
++"""
++from datetime import datetime, timedelta, timezone
++
++from fastapi import Request
++from sqlalchemy import and_, delete, func, or_, select
++from sqlalchemy.dialects.postgresql import insert as pg_insert
++from sqlalchemy.exc import IntegrityError
++from sqlalchemy.orm import Session, aliased
++
++from ..core import audit
++from ..core.enums import DeletionRequestStatus, EnquiryStatus, ProductStatus as S
++from ..core.errors import AppError, not_found
++from ..core.firebase import VerifiedToken
++from ..core.ratelimit import client_ip, limiter
++from ..core.security import CurrentUser
++from ..models import (
++    Customer,
++    CustomerDeletionRequest,
++    CustomerProfile,
++    CustomerWishlistItem,
++    Enquiry,
++    Product,
++)
++from ..schemas.customer import (
++    WISHLIST_MAX,
++    AdminCustomerOut,
++    AdminDeletionRequestOut,
++    CustomerExport,
++    CustomerProfileOut,
++    CustomerProfileUpdate,
++    DeletionRequestOut,
++    ExportAccount,
++    ExportEnquiry,
++    ExportProfile,
++    ExportWishlistItem,
++    MyEnquiryItemOut,
++    MyEnquiryOut,
++    WishlistOut,
++)
++from .serializers import product_card
++
++SEEN_EVERY = timedelta(minutes=5)
++# New accounts per client IP per hour. Firebase limits sign-ups too; this only stops
++# one source from filling the customer list. Generous because mobile networks share IPs.
++SIGNUPS_PER_IP_PER_HOUR = 30
++PENDING = DeletionRequestStatus.PENDING.value
++
++
++def _now() -> datetime:
++    return datetime.now(timezone.utc)
++
++
++def _email(token: VerifiedToken) -> str | None:
++    e = (token.email or "").strip().lower()
++    return e[:255] or None
++
++
++def _by_uid(db: Session, uid: str) -> Customer | None:
++    return db.scalar(select(Customer).where(Customer.firebase_uid == uid))
++
++
++# ---------------- sign-in ----------------
++def provision(db: Session, token: VerifiedToken, request: Request | None = None) -> Customer:
++    """The customer for this login, created on first sign-in. Safe when two first requests race."""
++    now = _now()
++    customer = _by_uid(db, token.uid)
++    if customer is None:
++        if request is not None:
++            limiter.check(f"customer-signup:{client_ip(request)}", SIGNUPS_PER_IP_PER_HOUR, 3600)
++        new_id = db.scalar(
++            pg_insert(Customer)
++            .values(firebase_uid=token.uid, email=_email(token), email_verified=bool(token.email_verified),
++                    last_seen_at=now)
++            .on_conflict_do_nothing(index_elements=["firebase_uid"])
++            .returning(Customer.id)
++        )
++        if new_id is not None:  # otherwise a parallel request created it first
++            name = " ".join(str(token.claims.get("name") or "").split())[:120] or None
++            db.add(CustomerProfile(customer_id=new_id, full_name=name))
++            audit.record(db, actor_id=None, action="customer.register", entity_type="customer", entity_id=new_id,
++                         details={"email_verified": bool(token.email_verified)}, request=request)
++        db.commit()
++        customer = _by_uid(db, token.uid)
++        assert customer is not None
++        return customer
++
++    # Keep the contact email in step with the login (it can change in Firebase).
++    changed = False
++    email, verified = _email(token), bool(token.email_verified)
++    if customer.email != email or customer.email_verified != verified:
++        customer.email, customer.email_verified = email, verified
++        changed = True
++    if customer.last_seen_at is None or now - customer.last_seen_at > SEEN_EVERY:
++        customer.last_seen_at = now
++        changed = True
++    if customer.profile is None:  # defensive: every customer is created with a profile
++        customer.profile = CustomerProfile(customer_id=customer.id)
++        changed = True
++    if changed:
++        db.commit()
++    return customer
++
++
++# ---------------- profile ----------------
++def pending_request(db: Session, customer_id: int) -> CustomerDeletionRequest | None:
++    return db.scalar(select(CustomerDeletionRequest).where(
++        CustomerDeletionRequest.customer_id == customer_id, CustomerDeletionRequest.status == PENDING))
++
++
++def profile_out(db: Session, c: Customer) -> CustomerProfileOut:
++    p = c.profile
++    pending = pending_request(db, c.id)
++    return CustomerProfileOut(
++        email=c.email, email_verified=c.email_verified, full_name=p.full_name, phone=p.phone, city=p.city,
++        marketing_consent=p.marketing_consent, marketing_consent_at=p.marketing_consent_at, joined_at=c.created_at,
++        deletion_requested_at=pending.requested_at if pending else None,
++    )
++
++
++def update_profile(db: Session, c: Customer, data: CustomerProfileUpdate, request: Request) -> Customer:
++    p = c.profile
++    sent = data.model_fields_set
++    changed = [f for f in ("full_name", "phone", "city") if f in sent and getattr(data, f) != getattr(p, f)]
++    for f in changed:
++        setattr(p, f, getattr(data, f))
++    if changed:
++        # Field names only: the audit log must not become a second copy of personal details.
++        audit.record(db, actor_id=None, action="customer.profile_update", entity_type="customer", entity_id=c.id,
++                     details={"fields": changed}, request=request)
++    if data.marketing_consent is not None and data.marketing_consent != p.marketing_consent:
++        p.marketing_consent = data.marketing_consent
++        p.marketing_consent_at = _now()
++        audit.record(db, actor_id=None, action="customer.marketing_consent", entity_type="customer", entity_id=c.id,
++                     details={"marketing_consent": data.marketing_consent}, request=request)
++    db.commit()
++    db.refresh(p)
++    return c
++
++
++# ---------------- wishlist ----------------
++def wishlist(db: Session, customer_id: int) -> WishlistOut:
++    rows = db.scalars(
++        select(Product)
++        .join(CustomerWishlistItem, CustomerWishlistItem.product_id == Product.id)
++        .where(CustomerWishlistItem.customer_id == customer_id, Product.status == S.PUBLISHED.value)
++        .order_by(CustomerWishlistItem.created_at.desc(), Product.id.desc())
++    ).unique().all()
++    return WishlistOut(product_ids=[p.id for p in rows], items=[product_card(p) for p in rows])
++
++
++def merge_wishlist(db: Session, c: Customer, product_ids: list[int]) -> WishlistOut:
++    """Add the browser's sarees to the account's list. Nothing is removed; unknown or
++    unpublished sarees are skipped, so nobody can save (or probe for) hidden listings."""
++    ids = list(dict.fromkeys(product_ids))
++    saved = set(db.scalars(select(CustomerWishlistItem.product_id).where(CustomerWishlistItem.customer_id == c.id)))
++    candidates = [i for i in ids if i not in saved]
++    if candidates:
++        published = set(db.scalars(select(Product.id).where(Product.id.in_(candidates),
++                                                            Product.status == S.PUBLISHED.value)))
++        new = [i for i in candidates if i in published]
++        if len(saved) + len(new) > WISHLIST_MAX:
++            raise AppError(422, "wishlist_full",
++                           f"Your wishlist can hold up to {WISHLIST_MAX} sarees. Remove some to save more.")
++        if new:
++            # Keep the browser's order: the first id is the most recently saved.
++            now = _now()
++            rows = [{"customer_id": c.id, "product_id": pid, "created_at": now - timedelta(milliseconds=n)}
++                    for n, pid in enumerate(new)]
++            db.execute(pg_insert(CustomerWishlistItem).values(rows).on_conflict_do_nothing())
++            db.commit()
++    return wishlist(db, c.id)
++
++
++def remove_from_wishlist(db: Session, c: Customer, product_id: int) -> WishlistOut:
++    db.execute(delete(CustomerWishlistItem).where(CustomerWishlistItem.customer_id == c.id,
++                                                  CustomerWishlistItem.product_id == product_id))
++    db.commit()
++    return wishlist(db, c.id)
++
++
++# ---------------- enquiries ----------------
++def _customer_status(status: str) -> str:
++    # Staff triage labels stay internal; the customer sees their enquiry as closed.
++    return EnquiryStatus.CLOSED.value if status == EnquiryStatus.SPAM else status
++
++
++def _items_out(e: Enquiry, available: set[int]) -> list[MyEnquiryItemOut]:
++    return [
++        MyEnquiryItemOut(
++            product_name=i.product_name, product_sku=i.product_sku, product_slug=i.product_slug,
++            variant_name=i.variant_name, quantity=i.quantity, price_at_enquiry=i.price_at_enquiry,
++            product_available=i.product_id in available,
++        )
++        for i in e.items
++    ]
++
++
++def _available(db: Session, enquiries: list[Enquiry]) -> set[int]:
++    ids = {i.product_id for e in enquiries for i in e.items if i.product_id is not None}
++    if not ids:
++        return set()
++    return set(db.scalars(select(Product.id).where(Product.id.in_(ids), Product.status == S.PUBLISHED.value)))
++
++
++def _own_enquiries(customer_id: int):
++    return select(Enquiry).where(Enquiry.customer_id == customer_id)
++
++
++def my_enquiries(db: Session, c: Customer, page: int, page_size: int) -> tuple[list[MyEnquiryOut], int]:
++    stmt = _own_enquiries(c.id)
++    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
++    rows = db.scalars(stmt.order_by(Enquiry.created_at.desc(), Enquiry.id.desc())
++                      .limit(page_size).offset((page - 1) * page_size)).unique().all()
++    available = _available(db, list(rows))
++    return [
++        MyEnquiryOut(reference=e.reference, enquiry_type=e.enquiry_type, channel=e.channel,
++                     status=_customer_status(e.status), message=e.message, created_at=e.created_at,
++                     items=_items_out(e, available))
++        for e in rows
++    ], int(total)
++
++
++# ---------------- privacy ----------------
++def _request_out(r: CustomerDeletionRequest) -> DeletionRequestOut:
++    return DeletionRequestOut(status=r.status, requested_at=r.requested_at, handled_at=r.handled_at)
++
++
++def export(db: Session, c: Customer) -> CustomerExport:
++    """Everything the account holds about the customer. Staff notes and internal fields are not included."""
++    p = c.profile
++    saved = db.execute(
++        select(Product, CustomerWishlistItem.created_at)
++        .join(CustomerWishlistItem, CustomerWishlistItem.product_id == Product.id)
++        .where(CustomerWishlistItem.customer_id == c.id, Product.status == S.PUBLISHED.value)
++        .order_by(CustomerWishlistItem.created_at.desc())
++    ).unique().all()
++    enquiries = list(db.scalars(_own_enquiries(c.id).order_by(Enquiry.created_at.desc(), Enquiry.id.desc())).unique())
++    available = _available(db, enquiries)
++    requests = db.scalars(select(CustomerDeletionRequest).where(CustomerDeletionRequest.customer_id == c.id)
++                          .order_by(CustomerDeletionRequest.requested_at.desc())).unique().all()
++    return CustomerExport(
++        exported_at=_now(),
++        account=ExportAccount(email=c.email, email_verified=c.email_verified, joined_at=c.created_at,
++                              last_seen_at=c.last_seen_at),
++        profile=ExportProfile(full_name=p.full_name, phone=p.phone, city=p.city, marketing_consent=p.marketing_consent,
++                              marketing_consent_at=p.marketing_consent_at, updated_at=p.updated_at),
++        wishlist=[ExportWishlistItem(product_id=prod.id, name=prod.name, slug=prod.slug, added_at=added)
++                  for prod, added in saved],
++        enquiries=[
++            ExportEnquiry(reference=e.reference, enquiry_type=e.enquiry_type, channel=e.channel,
++                          status=_customer_status(e.status), created_at=e.created_at, name=e.name, email=e.email,
++                          phone=e.phone, city=e.city, business_name=e.business_name, message=e.message,
++                          items=_items_out(e, available))
++            for e in enquiries
++        ],
++        deletion_requests=[_request_out(r) for r in requests],
++    )
++
++
++def request_deletion(db: Session, c: Customer, reason: str | None, request: Request) -> tuple[DeletionRequestOut, bool]:
++    """Record the request for staff (no data is deleted here). Returns (request, created)."""
++    existing = pending_request(db, c.id)
++    if existing is not None:
++        return _request_out(existing), False
++    r = CustomerDeletionRequest(customer_id=c.id, reason=(reason or "").strip() or None)
++    db.add(r)
++    try:
++        db.flush()
++    except IntegrityError:  # a parallel request recorded it first
++        db.rollback()
++        existing = pending_request(db, c.id)
++        if existing is None:
++            raise
++        return _request_out(existing), False
++    audit.record(db, actor_id=None, action="customer.delete_request", entity_type="customer", entity_id=c.id,
++                 details={"request_id": r.id}, request=request)
++    db.commit()
++    db.refresh(r)
++    return _request_out(r), True
++
++
++# ---------------- admin ----------------
++def admin_list(db: Session, q: str | None, pending_only: bool, page: int, page_size: int) -> tuple[list[AdminCustomerOut], int]:
++    pending = aliased(CustomerDeletionRequest)
++    enquiry_count = (select(func.count(Enquiry.id)).where(Enquiry.customer_id == Customer.id)
++                     .correlate(Customer).scalar_subquery())
++    stmt = (
++        select(Customer, CustomerProfile, pending, enquiry_count.label("enquiry_count"))
++        .join(CustomerProfile, CustomerProfile.customer_id == Customer.id)
++        .outerjoin(pending, and_(pending.customer_id == Customer.id, pending.status == PENDING))
++    )
++    if q and q.strip():
++        like = f"%{q.strip()}%"
++        stmt = stmt.where(or_(Customer.email.ilike(like), CustomerProfile.full_name.ilike(like),
++                              CustomerProfile.phone.ilike(like)))
++    if pending_only:
++        stmt = stmt.where(pending.id.is_not(None))
++    total = db.scalar(select(func.count()).select_from(stmt.with_only_columns(Customer.id).subquery())) or 0
++    rows = db.execute(stmt.order_by(Customer.created_at.desc(), Customer.id.desc())
++                      .limit(page_size).offset((page - 1) * page_size)).unique().all()
++    out = [
++        AdminCustomerOut(
++            id=c.id, email=c.email, email_verified=c.email_verified, full_name=p.full_name, phone=p.phone,
++            city=p.city, marketing_consent=p.marketing_consent, marketing_consent_at=p.marketing_consent_at,
++            joined_at=c.created_at, last_seen_at=c.last_seen_at, enquiry_count=int(count or 0),
++            pending_deletion_request=AdminDeletionRequestOut(id=r.id, requested_at=r.requested_at, reason=r.reason)
++            if r is not None else None,
++        )
++        for c, p, r, count in rows
++    ]
++    return out, int(total)
++
++
++def count_pending_requests(db: Session) -> int:
++    return db.scalar(select(func.count(CustomerDeletionRequest.id)).where(CustomerDeletionRequest.status == PENDING)) or 0
++
++
++def mark_deletion_handled(db: Session, customer_id: int, note: str | None, actor: CurrentUser, request: Request) -> None:
++    if db.get(Customer, customer_id) is None:
++        raise not_found("Customer")
++    r = db.scalar(select(CustomerDeletionRequest).where(
++        CustomerDeletionRequest.customer_id == customer_id, CustomerDeletionRequest.status == PENDING,
++    ).with_for_update())
++    if r is None:
++        raise AppError(409, "no_pending_request", "This customer has no deletion request waiting")
++    r.status = DeletionRequestStatus.HANDLED.value
++    r.handled_at = _now()
++    r.handled_by_id = actor.id
++    r.handling_note = (note or "").strip() or None
++    audit.record(db, actor_id=actor.id, action="customer.delete_request_handled", entity_type="customer",
++                 entity_id=customer_id, details={"request_id": r.id}, request=request)
++    db.commit()
