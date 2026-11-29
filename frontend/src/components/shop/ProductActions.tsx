@@ -35,7 +35,7 @@ export function ProductActions({ p }: { p: ProductDetail }) {
       <p className={`inline-flex items-center gap-2 font-medium ${availability === "out_of_stock" ? "text-muted" : "text-parrot"}`}>
         <span className={`h-2 w-2 rounded-full ${availability === "out_of_stock" ? "bg-muted" : "bg-parrot"}`} />
         {availabilityLabel[availability]}
-        {availability === "in_stock" && p.stock_quantity != null && p.stock_quantity <= 2 && `, only ${p.stock_quantity} left`}
+        {availability === "in_stock" && p.limited_availability && ", limited availability"}
       </p>
 
       {p.variants.length > 0 && (

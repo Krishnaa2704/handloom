@@ -28,7 +28,21 @@ export type RequestOptions = {
   form?: FormData;
   token?: string | null;
   signal?: AbortSignal;
+  /** Milliseconds before the request is abandoned. Defaults depend on where it runs. */
+  timeoutMs?: number;
 };
+
+// A hung backend must not hang page renders: server renders give up quickly and
+// show an error state; photo uploads from phones get much longer.
+const SERVER_TIMEOUT_MS = 8_000;
+const BROWSER_TIMEOUT_MS = 20_000;
+const UPLOAD_TIMEOUT_MS = 120_000;
+
+function timeoutFor(opts: RequestOptions): number {
+  if (opts.timeoutMs) return opts.timeoutMs;
+  if (opts.form) return UPLOAD_TIMEOUT_MS;
+  return typeof window === "undefined" ? SERVER_TIMEOUT_MS : BROWSER_TIMEOUT_MS;
+}
 
 export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = {};
@@ -39,6 +53,8 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(opts.body);
   }
+  const timeout = AbortSignal.timeout(timeoutFor(opts));
+  const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
   let res: Response;
   try {
     res = await fetch(`${base()}${path}`, {
@@ -46,9 +62,12 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
       headers,
       body,
       cache: "no-store",
-      signal: opts.signal,
+      signal,
     });
   } catch (err) {
+    if (timeout.aborted && !opts.signal?.aborted) {
+      throw new ApiError(0, "timeout", "The Handlooms server is taking too long to respond. Please try again.");
+    }
     if ((err as Error).name === "AbortError") throw err;
     throw new ApiError(0, "network_error", "Can't reach the Handlooms server. Check that the backend is running.");
   }

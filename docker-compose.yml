@@ -4,6 +4,10 @@
 #
 # For local development with hot reload, start only the services you need:
 #   docker compose up -d db firebase
+#
+# Ports are published on 127.0.0.1 only, so the database, auth emulator and API
+# are not reachable from other devices on your network. To test the storefront
+# from a phone on the same Wi-Fi, change only the frontend line to "3000:3000".
 name: handlooms
 
 services:
@@ -16,7 +20,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: handlooms
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./scripts/create-test-db.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
@@ -31,7 +35,7 @@ services:
     container_name: handlooms-auth-emulator
     restart: unless-stopped
     ports:
-      - "9099:9099"
+      - "127.0.0.1:9099:9099"
     volumes:
       - authdata:/emulator/data
 
@@ -54,7 +58,7 @@ services:
       MEDIA_SIGNING_SECRET: docker-dev-secret-change-me-please
       AI_PROVIDER: mock
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - uploads:/app/uploads
 
@@ -72,7 +76,7 @@ services:
     environment:
       BACKEND_INTERNAL_URL: http://backend:8000
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
 
 volumes:
   # Same volume name as the original prototype, so existing data is kept.

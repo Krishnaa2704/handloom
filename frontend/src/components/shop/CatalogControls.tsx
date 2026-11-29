@@ -8,7 +8,8 @@ import type { Facets } from "@/lib/types";
 
 const SORTS: [string, string][] = [
   ["featured", "Featured"],
-  ["newest", "Newest"],
+  ["newest", "New arrivals"],
+  ["recently_updated", "Recently updated photos"],
   ["price_asc", "Price: low to high"],
   ["price_desc", "Price: high to low"],
 ];

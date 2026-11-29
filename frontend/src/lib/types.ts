@@ -18,6 +18,7 @@ export type ProductCard = {
   availability: Availability; is_featured: boolean; weave_type: string | null;
   category: Category | null; material: Material | null; primary_color: Color | null;
   image: ImagePublic | null; hover_image: ImagePublic | null; has_ai_preview: boolean; published_at: string | null;
+  media_published_at?: string | null;
 };
 
 export type Variant = {
@@ -29,7 +30,7 @@ export type ProductDetail = ProductCard & {
   occasion: string | null; region: string | null; border_type: string | null; pallu_details: string | null;
   zari_details: string | null; length_m: number | null; width_m: number | null; has_blouse_piece: boolean;
   blouse_description: string | null; care_instructions: string | null; handloom_verified: boolean;
-  artisan_info: string | null; stock_quantity: number | null; secondary_colors: Color[]; tags: Tag[];
+  artisan_info: string | null; limited_availability: boolean; secondary_colors: Color[]; tags: Tag[];
   images: ImagePublic[]; variants: Variant[];
 };
 

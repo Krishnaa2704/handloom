@@ -4,16 +4,21 @@ import { ProductCard, ProductGrid } from "@/components/shop/ProductCard";
 import { WovenBorder } from "@/components/shop/WovenBorder";
 import { mediaUrl } from "@/lib/api";
 import { money } from "@/lib/format";
-import { getCategories, getProducts } from "@/lib/server-data";
+import { getCategories, getProducts, safe } from "@/lib/server-data";
+import type { Page, ProductCard as Card } from "@/lib/types";
+
+const EMPTY: Page<Card> = { items: [], total: 0, page: 1, page_size: 0, pages: 1 };
 
 export default async function Home() {
-  const [featured, newest, wedding, categories] = await Promise.all([
+  const [featured, whatsNew, recentPhotos, wedding, categories] = await Promise.all([
     getProducts({ featured: true, sort: "featured", page_size: 8 }),
-    getProducts({ sort: "newest", page_size: 8 }),
+    // Newly published sarees and sarees with newly approved photos, newest first.
+    getProducts({ sort: "whats_new", page_size: 8 }),
+    safe(getProducts({ photos_updated: true, sort: "recently_updated", page_size: 4 }), EMPTY),
     getProducts({ occasion: "Wedding", sort: "price_desc", page_size: 4 }),
     getCategories(),
   ]);
-  const hero = featured.items[0] ?? newest.items[0];
+  const hero = featured.items[0] ?? whatsNew.items[0];
   const weaves = categories.filter((c) => c.product_count);
 
   return (
@@ -37,26 +42,26 @@ export default async function Home() {
           ))}
           <rect className="loom-weft" x="0" y="72%" width="100%" height="3" fill="#c2185b" />
         </svg>
-        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 md:grid-cols-[1.15fr_0.85fr] md:py-20">
+        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-8 md:grid-cols-[1.15fr_0.85fr] md:py-20">
           <div>
-            <h1 className="text-[2.75rem] leading-[1.02] sm:text-6xl lg:text-[5.25rem]">
+            <h1 className="text-[2.1rem] leading-[1.05] sm:text-6xl lg:text-[5.25rem]">
               Sarees woven by hand, from the towns that made them famous
             </h1>
-            <p className="loom-reveal mt-6 max-w-xl text-lg text-white/80">
+            <p className="loom-reveal mt-4 hidden max-w-xl text-lg text-white/80 sm:mt-6 sm:block">
               Kanjivaram from Tamil Nadu, ikat from Pochampally, Jamdani from Bengal and more. We check every saree before
               it&rsquo;s listed, and you can ask us anything before you decide.
             </p>
-            <div className="loom-reveal mt-8 flex flex-wrap gap-3">
-              <Link href="/sarees" className="rounded-md bg-zari px-7 py-3.5 font-semibold text-ink hover:bg-zari-light">
+            <div className="loom-reveal mt-5 flex flex-wrap gap-3 sm:mt-8">
+              <Link href="/sarees" className="rounded-md bg-zari px-5 py-3 font-semibold text-ink hover:bg-zari-light sm:px-7 sm:py-3.5">
                 Browse all sarees
               </Link>
-              <Link href="/collections" className="rounded-md border border-white/40 px-7 py-3.5 font-semibold hover:border-white">
+              <Link href="/collections" className="rounded-md border border-white/40 px-5 py-3 font-semibold hover:border-white sm:px-7 sm:py-3.5">
                 Choose by weave
               </Link>
             </div>
           </div>
           {hero && (
-            <Link href={`/sarees/${hero.slug}`} className="loom-reveal group mx-auto block w-full max-w-sm">
+            <Link href={`/sarees/${hero.slug}`} className="loom-reveal group mx-auto hidden w-full max-w-sm md:block">
               <div className="arch aspect-[3/4] border-4 border-zari bg-neel">
                 {hero.image && (
                   /* eslint-disable-next-line @next/next/no-img-element */
@@ -73,8 +78,36 @@ export default async function Home() {
         <WovenBorder />
       </section>
 
+      {/* What's New: kept directly under the hero so fresh stock is visible on phones without scrolling far */}
+      <section className="mx-auto max-w-7xl px-4 pt-8 md:pt-14" aria-labelledby="whats-new">
+        <div className="flex items-end justify-between gap-4">
+          <h2 id="whats-new" className="text-3xl sm:text-5xl">What&rsquo;s new</h2>
+          <Link href="/sarees?sort=newest" className="shrink-0 font-medium text-rani underline underline-offset-4">All new arrivals</Link>
+        </div>
+        <div className="mt-6 md:mt-8">
+          {whatsNew.items.length ? (
+            <ProductGrid items={whatsNew.items} />
+          ) : (
+            <p className="rounded-lg bg-mist p-6 text-muted">New sarees will appear here as soon as they&rsquo;re published.</p>
+          )}
+        </div>
+      </section>
+
+      {recentPhotos.items.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 pt-14" aria-labelledby="recent-photos">
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <h2 id="recent-photos" className="text-3xl sm:text-5xl">Recently updated photos</h2>
+              <p className="mt-2 text-muted">New photographs added to sarees already in the catalogue.</p>
+            </div>
+            <Link href="/sarees?photos_updated=true&sort=recently_updated" className="shrink-0 font-medium text-rani underline underline-offset-4">See all</Link>
+          </div>
+          <div className="mt-6 md:mt-8"><ProductGrid items={recentPhotos.items} /></div>
+        </section>
+      )}
+
       {/* Promises */}
-      <section className="border-b border-line">
+      <section className="mt-16 border-y border-line">
         <ul className="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:grid-cols-2 lg:grid-cols-4">
           {[
             ["Checked before listing", "Our team reviews every photo, price and description."],
@@ -162,14 +195,6 @@ export default async function Home() {
           </div>
         </section>
       )}
-
-      <section className="mx-auto max-w-7xl px-4 pt-20">
-        <div className="flex items-end justify-between gap-4">
-          <h2 className="text-4xl sm:text-5xl">Just off the loom</h2>
-          <Link href="/sarees?sort=newest" className="shrink-0 font-medium text-rani underline underline-offset-4">All new arrivals</Link>
-        </div>
-        <div className="mt-8"><ProductGrid items={newest.items} /></div>
-      </section>
 
       {/* Buying steps: a real sequence */}
       <section className="mx-auto max-w-7xl px-4 pt-24">

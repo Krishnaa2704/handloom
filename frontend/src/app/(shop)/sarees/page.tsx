@@ -5,7 +5,7 @@ import { getFacets, getProducts } from "@/lib/server-data";
 
 export const metadata: Metadata = { title: "All sarees" };
 
-const KEYS = ["q", "category", "material", "color", "occasion", "availability", "min_price", "max_price", "featured", "sort", "page"];
+const KEYS = ["q", "category", "material", "color", "occasion", "availability", "min_price", "max_price", "featured", "photos_updated", "sort", "page"];
 
 export default async function SareesPage(props: PageProps<"/sarees">) {
   const params = await props.searchParams;
@@ -19,7 +19,7 @@ export default async function SareesPage(props: PageProps<"/sarees">) {
   return (
     <>
       <div className="mx-auto max-w-7xl px-4 pb-8 pt-12">
-        <h1 className="text-5xl sm:text-6xl">{q ? "Search results" : params.featured ? "Our picks" : "All sarees"}</h1>
+        <h1 className="text-5xl sm:text-6xl">{q ? "Search results" : params.featured ? "Our picks" : params.photos_updated ? "Recently updated photos" : params.sort === "newest" ? "New arrivals" : "All sarees"}</h1>
       </div>
       <Catalog data={data} facets={facets} params={params} basePath="/sarees" />
     </>
