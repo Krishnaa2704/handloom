@@ -37,10 +37,8 @@ class EnquiryCreate(BaseModel):
     @model_validator(mode="after")
     def check_contact(self):
         if self.enquiry_type == "wholesale":
-            if not self.name or len(self.name.strip()) < 2:
-                raise ValueError("Please tell us your name")
-            if not self.email and not self.phone:
-                raise ValueError("Add an email address or phone number so we can send a quotation")
+            # Contact details for form enquiries are checked below; a WhatsApp chat
+            # already gives us the customer's number.
             if not self.items:
                 raise ValueError("Choose at least one saree for a wholesale enquiry")
         elif any(i.quantity > RETAIL_MAX_QTY for i in self.items):

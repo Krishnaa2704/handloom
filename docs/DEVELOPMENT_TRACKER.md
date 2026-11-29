@@ -12,11 +12,11 @@ Every agent updates this file after each completed module. Newest entries go at 
 
 | Phase | Status |
 |---|---|
-| 1. Audit and V0.1 reconciliation | In progress |
+| 1. Audit and V0.1 reconciliation | Done |
 | 2. Database foundation | Not started |
-| 3. Customer catalogue and freshness | In progress (V0.1) |
+| 3. Customer catalogue and freshness | V0.1 done; fabric/occasion pages, policies, SEO pending |
 | 4. Worker/admin publishing | Existing, verified by tests |
-| 5. Wholesale, customer auth, basket | Not started |
+| 5. Wholesale, customer auth, basket | Enquiries, wholesale and basket done; customer accounts pending |
 | 6. Inventory and warehouses | Not started |
 | 7. Homepage CMS and Instagram | Not started |
 | 8. Premium UI redesign | Not started |
@@ -26,7 +26,29 @@ Every agent updates this file after each completed module. Newest entries go at 
 | 12. Production infrastructure | Not started (blocked on owner decisions) |
 | 13. Documentation and handover | Ongoing |
 
+## Next task
+
+**Phase 5 remainder – optional customer accounts.** Add a `customer` role and `customer_profiles`
+(backend currently returns 403 `not_staff` for any non-staff Firebase token), synced wishlist
+(`GET/PUT /me/wishlist`) and own enquiry history. Never link guest enquiries by unverified phone/email.
+Then Phase 6 (inventory locations, movements, transfers).
+
 ## Log
+
+### 2026-11-29 · Claude · V0.1 freshness and Phase 5 enquiries
+
+- Commits `20c208f`, `5143cfd`: migration 0002 (`media_published_at`, `product_images.approved_at`),
+  `whats_new` / `recently_updated` sorts, `photos_updated` filter, What's New + Recently Updated Photos on the homepage,
+  compact mobile hero, exact stock hidden publicly, last approved photo can't be hidden, DB and fetch timeouts,
+  loading skeletons, Compose ports on 127.0.0.1.
+- Commit `fe40bbc` + frontend commit: migration 0003 (enquiry reference, idempotency key, retail/wholesale,
+  quantities, quote amount/validity, statuses initiated/new/contacted/quoted/converted/closed/spam),
+  basket with quantities and wholesale toggle, admin enquiry search/filters/quotes.
+- Tests: backend 67 passed (50 existing + 8 freshness + 9 enquiries). Frontend lint, typecheck and build pass.
+  Migrations 0002 and 0003 checked against pre-existing rows, including downgrade and re-upgrade.
+  Browser-checked: homepage at 393 px and 1366 px; wholesale basket submission and idempotent replay.
+- Not done: Playwright suite in the repo, Docker Compose run, automated timeout test.
+- **Blocker:** push to GitHub refused (403): the Claude GitHub App has no access to `Krishnaa2704/handloom`.
 
 ### 2026-11-29 · Claude · Phase 1 audit
 

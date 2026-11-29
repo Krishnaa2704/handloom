@@ -107,11 +107,15 @@ export type AIJob = {
 };
 export type EnquiryItem = {
   product_id: number | null; product_name: string; product_sku: string; product_slug: string;
-  variant_name: string | null; price_at_enquiry: string;
+  variant_name: string | null; quantity: number; price_at_enquiry: string;
 };
+export const ENQUIRY_STATUSES = ["initiated", "new", "contacted", "quoted", "converted", "closed", "spam"] as const;
+export type EnquiryStatus = (typeof ENQUIRY_STATUSES)[number];
 export type Enquiry = {
-  id: number; name: string | null; email: string | null; phone: string | null; city: string | null;
-  message: string | null; channel: "form" | "whatsapp"; status: "new" | "contacted" | "closed";
+  id: number; reference: string; enquiry_type: "retail" | "wholesale"; business_name: string | null;
+  quoted_amount: string | null; quote_valid_until: string | null;
+  name: string | null; email: string | null; phone: string | null; city: string | null;
+  message: string | null; channel: "form" | "whatsapp"; status: EnquiryStatus;
   staff_notes: string | null; handled_by: UserRef | null; items: EnquiryItem[]; created_at: string; updated_at: string;
 };
 export type Staff = {

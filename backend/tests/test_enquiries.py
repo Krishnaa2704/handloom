@@ -63,10 +63,12 @@ def test_wholesale_enquiry_with_quantities(client, world):
     assert "wholesale quotation" in unquote(wa) and "× 25" in unquote(wa)
 
 
-def test_wholesale_requires_contact_and_items(client, world):
+def test_wholesale_requires_items_and_form_contact(client, world):
     p = admin_product(client, world, publish=True)
     item = [{"product_id": p["id"], "quantity": 20}]
-    assert client.post("/enquiries", json={"enquiry_type": "wholesale", "channel": "whatsapp", "items": item}).status_code == 422
+    # The WhatsApp chat carries the customer's number, so no form contact is needed there.
+    assert client.post("/enquiries", json={"enquiry_type": "wholesale", "channel": "whatsapp", "items": item}).status_code == 201
+    assert client.post("/enquiries", json={"enquiry_type": "wholesale", "items": item}).status_code == 422
     assert client.post("/enquiries", json={**FORM, "enquiry_type": "wholesale", "message": "prices?"}).status_code == 422
 
 

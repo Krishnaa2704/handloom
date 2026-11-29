@@ -3,11 +3,24 @@
 import { useState } from "react";
 
 import { api } from "@/lib/api";
+import { type EnquiryCreated, type EnquiryItemIn, type EnquiryType, useIdempotencyKey } from "@/lib/enquiry";
 
-type Item = { product_id: number; variant_id?: number | null };
-
-/** Records the lead, then opens WhatsApp with the saree details prefilled. */
-export function WhatsAppButton({ items, label = "Ask on WhatsApp", className = "" }: { items: Item[]; label?: string; className?: string }) {
+/**
+ * Records the lead, then opens WhatsApp with the saree details prefilled.
+ * Pressing it again for the same list reopens the same enquiry instead of creating another.
+ */
+export function WhatsAppButton({
+  items,
+  label = "Ask on WhatsApp",
+  className = "",
+  enquiryType = "retail",
+}: {
+  items: EnquiryItemIn[];
+  label?: string;
+  className?: string;
+  enquiryType?: EnquiryType;
+}) {
+  const idem = useIdempotencyKey(JSON.stringify([enquiryType, items]));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -20,9 +33,14 @@ export function WhatsAppButton({ items, label = "Ask on WhatsApp", className = "
           setError(null);
           const win = window.open("about:blank", "_blank");
           try {
-            const res = await api<{ whatsapp_url: string }>("/enquiries", { body: { channel: "whatsapp", items } });
-            if (win) win.location.href = res.whatsapp_url;
-            else window.location.href = res.whatsapp_url;
+            const res = await api<EnquiryCreated>("/enquiries", {
+              body: {
+                channel: "whatsapp", enquiry_type: enquiryType, items, idempotency_key: idem.get(),
+              },
+            });
+            const url = res.whatsapp_url!;
+            if (win) win.location.href = url;
+            else window.location.href = url;
           } catch (err) {
             win?.close();
             setError((err as Error).message);

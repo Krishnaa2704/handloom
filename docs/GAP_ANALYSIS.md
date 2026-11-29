@@ -12,19 +12,19 @@ Last updated: 29 November 2026. Update the status in the same PR that changes it
 | 5.1 | Pending revisions of published products kept private | Missing | Admin edits published products in place; workers cannot edit published products. Needs a revision table |
 | 5.1 | Public cache invalidation after publish | Verified (trivial) | Storefront renders with `no-store`; revisit when caching is added |
 | 5.2 | `published_at` freshness ordering | Verified | `SORTS["newest"]` with id tie-break |
-| 5.2 | `media_published_at` and Recently Updated Photos | **V0.1 – this branch** | Migration 0002 |
-| 5.2 | Price/stock edits do not reorder | **V0.1 – this branch** | Regression test |
+| 5.2 | `media_published_at` and Recently Updated Photos | Verified (this branch) | Migration 0002, `tests/test_freshness.py` |
+| 5.2 | Price/stock edits do not reorder | Verified (this branch) | `test_price_stock_description_edits_do_not_reorder` |
 | 5.3 | Public retail price, decimal money | Verified | `Numeric(10,2)` |
-| 5.3 | Wholesale quantity enquiry, private quote, validity | Missing | Phase 5 |
+| 5.3 | Wholesale quantity enquiry, private quote, validity | Verified (this branch) | Migration 0003, `tests/test_enquiries.py`; quantity tiers not built |
 | 5.4 | Individual WhatsApp enquiry recorded first | Verified | `test_media_ai_enquiries.py` |
-| 5.4 | Multi-product basket | Partial | API accepts many items; UI only sends the wishlist |
-| 5.4 | Enquiry reference, idempotency, extended statuses | Missing | Phase 5 |
+| 5.4 | Multi-product basket | Verified (this branch) | `/wishlist` with quantities and wholesale toggle; browser-tested, no automated E2E yet |
+| 5.4 | Enquiry reference, idempotency, extended statuses | Verified (this branch) | `tests/test_enquiries.py` |
 | 5.4 | Rate limit + honeypot | Verified | In-process only; distributed limit needed when scaling |
 | 5.5 | Locations, balances, immutable movements, transfers | Missing | Phase 6 |
 | 5.5 | Customer availability states (Available / Limited / Confirm / Sold out) | Partial | `in_stock / made_to_order / out_of_stock` |
-| 5.5 | Hide exact stock from customers | **V0.1 – this branch** | |
+| 5.5 | Hide exact stock from customers | Verified (this branch) | `test_public_detail_hides_exact_stock` |
 | 5.5 | Sold-out display policy (show/hide/demote) | Missing | Business settings |
-| 6 | Homepage: What's New near top, compact mobile hero | **V0.1 – this branch** | |
+| 6 | Homepage: What's New near top, compact mobile hero | Verified (this branch) | Screenshots at 393 px and 1366 px; no horizontal overflow |
 | 6 | Catalogue filters, pagination, stable URLs | Verified | `test_products.py`, build |
 | 6 | Weave/fabric/occasion collections | Partial | Weave (category) pages exist; fabric/occasion only as filters |
 | 6 | Product page gallery, variants, share, enquiry | Unverified | Exists in UI; no E2E |
@@ -37,7 +37,7 @@ Last updated: 29 November 2026. Update the status in the same PR that changes it
 | 7 | Admin homepage CMS, banners, reels | Missing | Phase 7 |
 | 7 | Business settings | Missing | |
 | 8 | Unique SKU / slug / FK constraints | Verified | Migration 0001 |
-| 8 | Public projection excludes private data | Partial | Stock quantity leaks (fixed in V0.1) |
+| 8 | Public projection excludes private data | Verified (this branch) | Stock quantity removed; quotes and notes are admin-only |
 | 8 | `/health` | Verified | `/ready` missing |
 | 9 | Cloud hosting, domain, HTTPS | Blocked | Owner must authorise account, budget, domain |
 | 9 | Storage abstraction for object storage | Partial | `LocalStorage` only |
@@ -45,8 +45,8 @@ Last updated: 29 November 2026. Update the status in the same PR that changes it
 | 10 | Responsive image sizes (srcset), WebP/AVIF | Missing | |
 | 11 | Server-side authorization, MFA, no self-approval | Verified | `test_security.py`, `test_workflow.py` |
 | 11 | Security headers | Partial | No CSP |
-| 11 | API timeouts | **V0.1 – this branch** | |
-| 11 | Local services bound to localhost | **V0.1 – this branch** | |
+| 11 | API timeouts | Implemented, unverified | DB connect/statement timeouts; frontend fetch timeouts. No automated timeout test |
+| 11 | Local services bound to localhost | Implemented, unverified | `docker-compose.yml`; YAML validated, Docker not run here |
 | 11 | Backups / restore drill | Blocked | Needs managed DB |
 | 12 | CI pipeline | Missing | Phase 11/12 |
 | 14 | Playwright E2E | Missing | |

@@ -9,6 +9,10 @@ export const availabilityLabel: Record<string, string> = {
 };
 
 export const statusLabel: Record<string, string> = {
+  initiated: "WhatsApp opened",
+  quoted: "Quoted",
+  converted: "Converted",
+  spam: "Spam",
   draft: "Draft",
   submitted: "Submitted",
   under_review: "In review",
