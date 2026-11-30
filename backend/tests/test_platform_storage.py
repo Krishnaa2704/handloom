@@ -46,6 +46,9 @@ class FakeBucket:
     def blob(self, name):
         return FakeBlob(self, name)
 
+    def list_blobs(self, prefix=None):
+        return [FakeBlob(self, n) for n in sorted(self.objects) if not prefix or n.startswith(prefix)]
+
 
 class FakeClient:
     def __init__(self):
@@ -69,13 +72,21 @@ def test_gcs_save_read_delete(gcs):
         f"media/{stored.thumb_key[:2]}/{stored.thumb_key}",
     }
     data, content_type, cache = bucket.objects[store.object_name(stored.storage_key)]
-    assert content_type == "image/jpeg" and cache.startswith("private")
-    assert Image.open(io.BytesIO(data)).format == "JPEG"
+    assert content_type == "image/webp" and cache.startswith("private")
+    assert Image.open(io.BytesIO(data)).format == "WEBP"
     assert store.exists(stored.thumb_key)
     with store.read_image(stored.storage_key) as img:
         assert img.size == (stored.width, stored.height)
     store.delete(stored.storage_key, stored.thumb_key, stored.storage_key, "../../etc/passwd")
     assert bucket.objects == {}
+
+
+def test_gcs_lists_only_media_keys(gcs):
+    store, bucket = gcs
+    stored = store.save_upload(image_bytes(), "image/jpeg", "a.jpg")
+    bucket.objects["media/other/readme.txt"] = (b"x", "text/plain", None)
+    bucket.objects["elsewhere/" + stored.storage_key] = (b"x", "image/webp", None)
+    assert sorted(store.list_keys()) == sorted([stored.storage_key, stored.thumb_key])
 
 
 def test_gcs_validates_like_local(gcs):
@@ -132,7 +143,8 @@ def test_media_route_serves_from_gcs_with_signed_urls(client, world, gcs, monkey
     assert client.get(f"/media/{key}").status_code == 404  # pending photo, unsigned
     signed = client.get(signed_media_path(key))
     assert signed.status_code == 200 and signed.headers["cache-control"].startswith("private")
-    assert Image.open(io.BytesIO(signed.content)).format == "JPEG"
+    assert Image.open(io.BytesIO(signed.content)).format == "WEBP"
+    assert signed.headers["content-type"] == "image/webp"
     bad = signed_media_path(key).replace("sig=", "sig=0")
     assert client.get(bad).status_code == 404
     assert isinstance(store, MediaStorage)
