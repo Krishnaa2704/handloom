@@ -2,9 +2,9 @@
 
 import { useParams } from "next/navigation";
 
-import { ProductEditor } from "@/components/admin/ProductEditor";
+import { WorkerEditor } from "@/components/worker/WorkerEditor";
 
 export default function EditSubmission() {
   const { id } = useParams<{ id: string }>();
-  return <ProductEditor key={id} mode="worker" productId={Number(id)} />;
+  return <WorkerEditor key={id} productId={Number(id)} />;
 }

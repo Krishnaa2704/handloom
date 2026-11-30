@@ -2,35 +2,40 @@
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..core.config import get_settings
+from ..core.customer_auth import CurrentCustomer, optional_customer
 from ..core.enums import ImageStatus, ProductStatus as S
 from ..core.errors import not_found
 from ..core.ratelimit import client_ip, limiter
-from ..core.storage import get_storage, public_media_path, verify_signature
+from ..core.storage import get_storage, public_media_path, validate_key, verify_signature
 from ..database import get_db
 from ..models import Product, ProductImage
 from ..schemas.catalog import CategoryWithCount, ColorOut, Facets, MaterialOut
 from ..schemas.common import Message, Page
-from ..schemas.engagement import EnquiryCreate, EnquiryCreated, NewsletterIn, SiteInfo
+from ..schemas.engagement import EnquiryCreate, EnquiryCreated, NewsletterIn
+from ..schemas.site import PublicSiteInfo
 from ..schemas.product import ProductCard, ProductDetail, SearchSuggestion
 from ..services import catalog as catalog_svc
 from ..services import enquiries as enquiry_svc
+from ..services import homepage as homepage_svc
+from ..services import site_settings as site_svc
+from ..services import availability
 from ..services import products as product_svc
 from ..services.serializers import product_card, product_detail, public_images
 
 router = APIRouter(tags=["Storefront"])
 
-SortParam = Literal["newest", "price_asc", "price_desc", "featured", "name"]
+SortParam = Literal["newest", "recently_updated", "whats_new", "price_asc", "price_desc", "featured", "name"]
 
 
 def _list(db, page, page_size, sort, **filters) -> Page[ProductCard]:
     stmt = product_svc.public_query(**filters)
-    rows, total = product_svc.paginate(db, stmt, page, page_size, product_svc.SORTS[sort])
+    stmt, order = availability.apply_sold_out_policy(db, stmt, product_svc.SORTS[sort])
+    rows, total = product_svc.paginate(db, stmt, page, page_size, order)
     return Page[ProductCard](
         items=[product_card(p) for p in rows], total=total, page=page, page_size=page_size,
         pages=product_svc.pages(total, page_size),
@@ -49,6 +54,7 @@ def list_products(
     min_price: Decimal | None = Query(None, ge=0),
     max_price: Decimal | None = Query(None, ge=0),
     featured: bool | None = None,
+    photos_updated: bool | None = Query(None, description="Only listings with new photos since first publication"),
     sort: SortParam = "newest",
     page: int = Query(1, ge=1, le=10000),
     page_size: int = Query(12, ge=1, le=60),
@@ -57,6 +63,7 @@ def list_products(
     return _list(
         db, page, page_size, sort, q=q, category=category, material=material, color=color,
         occasion=occasion, availability=availability, min_price=min_price, max_price=max_price, featured=featured,
+        photos_updated=photos_updated,
     )
 
 
@@ -78,7 +85,8 @@ def product_facets(db: Session = Depends(get_db)):
 
 @router.get("/products/suggest", response_model=list[SearchSuggestion])
 def suggest(q: str = Query(..., min_length=2, max_length=100), db: Session = Depends(get_db)):
-    rows, _ = product_svc.paginate(db, product_svc.public_query(q=q), 1, 6, product_svc.SORTS["featured"])
+    stmt, order = availability.apply_sold_out_policy(db, product_svc.public_query(q=q), product_svc.SORTS["featured"])
+    rows, _ = product_svc.paginate(db, stmt, 1, 6, order)
     out = []
     for p in rows:
         imgs = public_images(p)
@@ -98,7 +106,8 @@ def get_product(slug_or_id: str, db: Session = Depends(get_db)):
 @router.get("/products/{slug_or_id}/related", response_model=list[ProductCard])
 def related(slug_or_id: str, limit: int = Query(8, ge=1, le=16), db: Session = Depends(get_db)):
     p = product_svc.get_public_product(db, slug_or_id)
-    return [product_card(r) for r in product_svc.related_products(db, p, limit)]
+    rows = availability.apply_policy_to_list(db, product_svc.related_products(db, p, limit))
+    return [product_card(r) for r in rows]
 
 
 @router.get("/categories", response_model=list[CategoryWithCount])
@@ -132,20 +141,28 @@ def colors(db: Session = Depends(get_db)):
     return catalog_svc.list_items(db, "colors", include_inactive=False)
 
 
-@router.get("/site", response_model=SiteInfo)
-def site_info():
-    s = get_settings()
-    return SiteInfo(whatsapp_number=s.whatsapp_number, store_email=s.store_email,
-                    store_phone=s.store_phone, store_address=s.store_address)
+@router.get("/site", response_model=PublicSiteInfo)
+def site_info(db: Session = Depends(get_db)):
+    """Business details from the admin-edited settings (environment defaults until first edit)."""
+    return site_svc.public_site_info(db)
 
 
 @router.post("/enquiries", response_model=EnquiryCreated, status_code=201)
-def create_enquiry(data: EnquiryCreate, request: Request, db: Session = Depends(get_db)):
-    limiter.check(f"enquiry:{client_ip(request)}", get_settings().rate_limit_enquiries_per_hour, 3600)
+def create_enquiry(
+    data: EnquiryCreate, request: Request, response: Response, db: Session = Depends(get_db),
+    customer: CurrentCustomer | None = Depends(optional_customer),
+):
+    """Guests need no sign-in. With a valid customer token the enquiry is linked to that account."""
     if data.website:  # honeypot tripped: pretend success, store nothing
         return EnquiryCreated(id=0)
-    e, url = enquiry_svc.create_enquiry(db, data)
-    return EnquiryCreated(id=e.id, whatsapp_url=url)
+    # A retry of an already-recorded enquiry is answered without using up the rate limit.
+    if enquiry_svc.find_by_idempotency_key(db, data.idempotency_key) is None:
+        limiter.check(f"enquiry:{client_ip(request)}", get_settings().rate_limit_enquiries_per_hour, 3600)
+    e, url, created = enquiry_svc.create_enquiry(db, data, customer_id=customer.id if customer else None)
+    if not created:
+        response.status_code = 200
+    linked = customer is not None and e.customer_id == customer.id
+    return EnquiryCreated(id=e.id, reference=e.reference, whatsapp_url=url, linked_to_account=linked)
 
 
 @router.post("/newsletter", response_model=Message, status_code=201)
@@ -158,17 +175,21 @@ def newsletter(data: NewsletterIn, request: Request, db: Session = Depends(get_d
 
 @router.get("/media/{key}", include_in_schema=False)
 def media(key: str, exp: int | None = None, sig: str | None = None, db: Session = Depends(get_db)):
-    storage = get_storage()
-    path = storage.path_for(key)  # validates the key format
+    validate_key(key)
     img = db.scalar(select(ProductImage).where(or_(ProductImage.storage_key == key, ProductImage.thumb_key == key)))
-    if img is None or not path.exists():
-        raise not_found("File")
-    product = db.get(Product, img.product_id)
-    is_public = img.status == ImageStatus.APPROVED and product is not None and product.status == S.PUBLISHED
+    if img is not None:
+        product = db.get(Product, img.product_id)
+        is_public = img.status == ImageStatus.APPROVED and product is not None and product.status == S.PUBLISHED
+    else:
+        # Homepage banner / Instagram images: public only while live.
+        cms_public = homepage_svc.media_visibility(db, key)
+        if cms_public is None:
+            raise not_found("File")
+        is_public = cms_public
     if is_public:
         cache = "public, max-age=86400"
     elif verify_signature(key, exp, sig):
         cache = "private, max-age=600"
     else:
         raise not_found("File")
-    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": cache, "X-Content-Type-Options": "nosniff"})
+    return get_storage().response(key, {"Cache-Control": cache, "X-Content-Type-Options": "nosniff"}, public=is_public)

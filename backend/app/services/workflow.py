@@ -19,6 +19,7 @@ from ..core.enums import ImageKind, ImageStatus, ProductStatus as S, ReviewActio
 from ..core.errors import AppError, forbidden, unprocessable
 from ..core.security import CurrentUser
 from ..models import Product, ProductReview
+from . import freshness
 
 WORKER_EDITABLE = {S.DRAFT.value, S.CHANGES_REQUESTED.value, S.REJECTED.value}
 MIN_DESCRIPTION = 40
@@ -159,6 +160,7 @@ def transition(
         for img in p.images:
             if img.kind == ImageKind.ORIGINAL and img.status == ImageStatus.PENDING:
                 img.status = ImageStatus.APPROVED
+                freshness.on_image_approved(p, img, now)
         rev = ReviewAction.APPROVED
     elif action == "reject":
         if not comment:
@@ -174,7 +176,7 @@ def transition(
         if issues:
             raise unprocessable("This product isn't ready to publish", "incomplete", issues)
         p.status = S.PUBLISHED
-        p.published_at = p.published_at or now
+        freshness.on_published(p, now)
         rev = ReviewAction.PUBLISHED
     elif action == "unpublish":
         p.status = S.APPROVED
@@ -186,7 +188,7 @@ def transition(
     elif action == "restore":
         p.status = S.DRAFT
         p.archived_at = None
-        p.published_at = None
+        freshness.on_restored(p)
         p.approved_at = None
         p.approved_by_id = None
         p.submitted_by_id = None

@@ -5,6 +5,10 @@ from enum import StrEnum
 class RoleName(StrEnum):
     ADMIN = "admin"
     WORKER = "worker"
+    # Self-registered shoppers. Stored in `customers`, never in `user_roles`, so
+    # signing up can't grant staff access. Customer routes use
+    # `app.core.customer_auth`; staff routes use `app.core.security`.
+    CUSTOMER = "customer"
 
 
 class ProductStatus(StrEnum):
@@ -64,11 +68,67 @@ class EnquiryChannel(StrEnum):
 
 
 class EnquiryStatus(StrEnum):
+    # WhatsApp: the customer clicked through. We can't know a message was sent.
+    INITIATED = "initiated"
+    # Website form submitted (or a WhatsApp chat confirmed by staff).
     NEW = "new"
     CONTACTED = "contacted"
+    QUOTED = "quoted"
+    CONVERTED = "converted"
     CLOSED = "closed"
+    SPAM = "spam"
+
+
+class EnquiryType(StrEnum):
+    RETAIL = "retail"
+    WHOLESALE = "wholesale"
+
+
+class DeletionRequestStatus(StrEnum):
+    PENDING = "pending"
+    HANDLED = "handled"
 
 
 def values(enum_cls) -> str:
     """SQL literal list for CHECK constraints."""
     return ", ".join(f"'{m.value}'" for m in enum_cls)
+
+
+# ---------------- inventory ----------------
+class LocationKind(StrEnum):
+    SHOP = "shop"
+    WAREHOUSE = "warehouse"
+
+
+class MovementKind(StrEnum):
+    RECEIPT = "receipt"
+    SALE_RETAIL = "sale_retail"
+    SALE_BULK = "sale_bulk"
+    RETURN = "return"
+    DAMAGE = "damage"
+    ADJUSTMENT = "adjustment"
+    TRANSFER_OUT = "transfer_out"
+    TRANSFER_IN = "transfer_in"
+    OPENING_COUNT = "opening_count"
+
+
+class TransferStatus(StrEnum):
+    DRAFT = "draft"
+    DISPATCHED = "dispatched"
+    RECEIVED = "received"
+    CANCELLED = "cancelled"
+
+
+class AvailabilityState(StrEnum):
+    """What customers see. Derived from stock balances; never a count."""
+
+    AVAILABLE = "available"
+    LIMITED = "limited"
+    CONFIRM = "confirm"
+    SOLD_OUT = "sold_out"
+
+
+class SoldOutPolicy(StrEnum):
+    SHOW = "show"
+    DEMOTE = "demote"
+    HIDE = "hide"

@@ -31,6 +31,8 @@ class VariantPublic(BaseModel):
     price: float
     availability: str
     image_id: int | None
+    # available | limited | confirm | sold_out, derived from stock. Never a count.
+    availability_state: str = "confirm"
 
 
 class ProductCard(BaseModel):
@@ -50,6 +52,9 @@ class ProductCard(BaseModel):
     hover_image: ImagePublic | None
     has_ai_preview: bool
     published_at: datetime | None
+    media_published_at: datetime | None = None
+    # available | limited | confirm | sold_out, derived from stock. Never a count.
+    availability_state: str = "confirm"
 
 
 class ProductDetail(ProductCard):
@@ -69,7 +74,8 @@ class ProductDetail(ProductCard):
     care_instructions: str | None
     handloom_verified: bool
     artisan_info: str | None
-    stock_quantity: int | None
+    # Exact stock is private; customers only see that few pieces remain.
+    limited_availability: bool
     secondary_colors: list[ColorOut]
     tags: list[TagOut]
     images: list[ImagePublic]
@@ -135,6 +141,10 @@ class ProductWrite(BaseModel):
 
     variants: list[VariantWrite] = Field(default_factory=list, max_length=30)
 
+    # Optimistic concurrency: the `updated_at` the client last loaded. When given,
+    # the save is refused with 409 `edit_conflict` if the product changed since.
+    expected_updated_at: datetime | None = None
+
     @field_validator(
         "name", "short_description", "description", "pattern", "occasion", "region",
         "weave_type", "border_type", "pallu_details", "zari_details", "blouse_description",
@@ -199,6 +209,7 @@ class ImageStaff(BaseModel):
     original_filename: str | None
     uploaded_by_id: int | None
     created_at: datetime
+    upload_key: str | None = None
 
 
 class VariantStaff(BaseModel):
@@ -219,6 +230,11 @@ class ReviewEntry(BaseModel):
     comment: str | None
     author: UserRef | None
     created_at: datetime
+
+
+class CompletenessIssue(BaseModel):
+    field: str
+    message: str
 
 
 class ProductStaffListItem(BaseModel):
@@ -288,6 +304,8 @@ class ProductStaff(BaseModel):
     reviews: list[ReviewEntry]
     allowed_actions: list[str]
     can_edit: bool
+    # What still blocks "submit for review" (empty when ready).
+    completeness: list[CompletenessIssue] = []
 
 
 class AssistIssue(BaseModel):

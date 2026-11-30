@@ -1,9 +1,11 @@
 """Product creation, updates, public search/filtering and facets."""
 import math
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from fastapi import Request
 from sqlalchemy import Select, and_, func, literal, literal_column, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from ..core import audit
@@ -23,6 +25,7 @@ from ..models import (
     product_secondary_colors,
 )
 from ..schemas.product import ProductWrite
+from .workflow import ensure_can_edit
 
 SIMPLE_FIELDS = [
     "name", "short_description", "description", "price", "compare_at_price", "currency",
@@ -153,8 +156,24 @@ def _apply(db: Session, p: Product, data: ProductWrite, actor: CurrentUser) -> N
     p.updated_by_id = actor.id
 
 
+def find_by_idempotency_key(db: Session, key: str | None) -> Product | None:
+    return db.scalar(select(Product).where(Product.idempotency_key == key)) if key else None
+
+
+def replay_create(db: Session, key: str | None, actor: CurrentUser) -> Product | None:
+    """The draft an earlier request with this Idempotency-Key created, if any.
+
+    Keys are only honoured for their creator; anyone else gets a conflict, never the product.
+    """
+    p = find_by_idempotency_key(db, key)
+    if p is not None and p.created_by_id != actor.id:
+        raise conflict("This request key was already used. Reload the page and try again.", "idempotency_key_reused")
+    return p
+
+
 def create_product(
-    db: Session, data: ProductWrite, actor: CurrentUser, request: Request | None, allow_duplicate: bool = False
+    db: Session, data: ProductWrite, actor: CurrentUser, request: Request | None, allow_duplicate: bool = False,
+    idempotency_key: str | None = None,
 ) -> Product:
     _check_refs(db, data)
     if data.sku and db.scalar(select(Product.id).where(func.lower(Product.sku) == data.sku.lower())):
@@ -172,6 +191,9 @@ def create_product(
             )
         )
         if dup:
+            # The "duplicate" may be the draft a retried request already created.
+            if (replayed := replay_create(db, idempotency_key, actor)) is not None:
+                return replayed
             raise conflict(
                 "A product with the same name, category, colour and price already exists",
                 "possible_duplicate",
@@ -184,20 +206,55 @@ def create_product(
         price=data.price,
         status=S.DRAFT.value,
         created_by_id=actor.id,
+        idempotency_key=idempotency_key,
     )
-    db.add(p)
-    _apply(db, p, data, actor)
-    db.flush()
-    _sync_variants(db, p, data)
-    db.add(ProductReview(product_id=p.id, author_id=actor.id, action=ReviewAction.CREATED.value, to_status=p.status))
-    audit.record(db, actor_id=actor.id, action="product.create", entity_type="product", entity_id=p.id,
-                 details={"sku": p.sku, "name": p.name}, request=request)
-    db.commit()
+    try:
+        db.add(p)
+        _apply(db, p, data, actor)
+        db.flush()
+        _sync_variants(db, p, data)
+        db.add(ProductReview(product_id=p.id, author_id=actor.id, action=ReviewAction.CREATED.value, to_status=p.status))
+        audit.record(db, actor_id=actor.id, action="product.create", entity_type="product", entity_id=p.id,
+                     details={"sku": p.sku, "name": p.name}, request=request)
+        db.commit()
+    except IntegrityError:
+        # Two attempts of the same create raced; the other one won. Return its draft.
+        db.rollback()
+        if (winner := replay_create(db, idempotency_key, actor)) is None:
+            raise
+        return winner
     db.refresh(p)
     return p
 
 
+def _same_instant(a: datetime, b: datetime) -> bool:
+    if a.tzinfo is None:
+        a = a.replace(tzinfo=timezone.utc)
+    if b.tzinfo is None:
+        b = b.replace(tzinfo=timezone.utc)
+    return a == b
+
+
+def lock_for_edit(db: Session, p: Product, actor: CurrentUser, expected_updated_at: datetime | None) -> None:
+    """Lock the product row, re-read it and refuse stale or no-longer-allowed edits.
+
+    The row lock serialises concurrent saves of the same product (two tabs, a phone
+    retrying), so the check-then-write below cannot interleave with another save.
+    """
+    db.execute(select(Product.id).where(Product.id == p.id).with_for_update())
+    db.refresh(p)
+    ensure_can_edit(actor, p)
+    if expected_updated_at is not None and not _same_instant(p.updated_at, expected_updated_at):
+        raise conflict(
+            "This saree was changed somewhere else (another tab, phone or a reviewer) after you opened it. "
+            "Load the latest version before saving again.",
+            "edit_conflict",
+            {"updated_at": p.updated_at.isoformat(), "status": p.status},
+        )
+
+
 def update_product(db: Session, p: Product, data: ProductWrite, actor: CurrentUser, request: Request | None) -> Product:
+    lock_for_edit(db, p, actor, data.expected_updated_at)
     _check_refs(db, data)
     changes = {}
     if data.sku and data.sku.upper() != p.sku:
@@ -219,6 +276,9 @@ def update_product(db: Session, p: Product, data: ProductWrite, actor: CurrentUs
             changes[f] = [str(old), str(new)]
     _apply(db, p, data, actor)
     _sync_variants(db, p, data)
+    # Every save moves the version on, even one that only changes tags or colours
+    # (association rows don't touch the product row), so stale tabs always see 409.
+    p.updated_at = func.now()
     audit.record(db, actor_id=actor.id, action="product.update", entity_type="product", entity_id=p.id,
                  details={"changes": changes, "status": p.status}, request=request)
     db.commit()
@@ -258,8 +318,13 @@ def pages(total: int, page_size: int) -> int:
 
 
 # ---------------- public listing ----------------
+# Arrival time, or the later of arrival and last new-photo time, for What's New.
+_whats_new = func.greatest(Product.published_at, Product.media_published_at)
+
 SORTS = {
     "newest": (Product.published_at.desc().nulls_last(), Product.id.desc()),
+    "recently_updated": (Product.media_published_at.desc().nulls_last(), Product.id.desc()),
+    "whats_new": (_whats_new.desc().nulls_last(), Product.id.desc()),
     "price_asc": (Product.price.asc(), Product.id.desc()),
     "price_desc": (Product.price.desc(), Product.id.desc()),
     "featured": (Product.is_featured.desc(), Product.published_at.desc().nulls_last(), Product.id.desc()),
@@ -282,8 +347,12 @@ def public_query(
     min_price: Decimal | None = None,
     max_price: Decimal | None = None,
     featured: bool | None = None,
+    photos_updated: bool | None = None,
 ) -> Select:
     stmt = select(Product).where(Product.status == S.PUBLISHED.value)
+    if photos_updated:
+        # Only listings that received new approved photos after they first went live.
+        stmt = stmt.where(Product.media_published_at > Product.published_at)
     if q and q.strip():
         term = q.strip()[:100]
         cat = aliased(Category)
@@ -331,6 +400,9 @@ def get_public_product(db: Session, slug_or_id: str) -> Product:
         cond = or_(cond, Product.id == int(slug_or_id))
     p = db.scalar(select(Product).where(cond, Product.status == S.PUBLISHED.value))
     if p is None:
+        # Once public, now unpublished or archived: "gone" (410), without any product data.
+        if db.scalar(select(Product.id).where(cond, Product.published_at.is_not(None))) is not None:
+            raise AppError(410, "no_longer_available", "This saree is no longer available")
         raise not_found("Saree")
     return p
 

@@ -116,7 +116,8 @@ def bootstrap_demo_users(db: Session) -> None:
     backend start-up and re-creates the logins with fixed UIDs.
     """
     settings = get_settings()
-    if settings.is_production or not settings.seed_demo_users or not settings.firebase_auth_emulator_host:
+    # Never in staging/production, even if SEED_DEMO_USERS slipped through (config checks also refuse it).
+    if settings.is_deployed or not settings.seed_demo_users or not settings.firebase_auth_emulator_host:
         return
     roles = ensure_roles(db)
     demo = (

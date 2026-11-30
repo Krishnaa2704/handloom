@@ -1,22 +1,25 @@
 @import "tailwindcss";
 
 /*
-  Handlooms palette: natural indigo, rani pink, antique zari gold.
+  Handlooms palette: ivory ground, deep maroon, antique zari gold
+  (master plan design defaults). Token names are kept from the first palette
+  so every component re-themes without edits: "ink" is the darkest text and
+  surface colour, "rani" the accent, "neel" the secondary accent.
   Display: Rozha One. Text: Mukta. Both from Indian Type Foundry (OFL).
 */
 @theme {
-  --color-ink: #15183a;
-  --color-neel: #2a3278;
-  --color-neel-soft: #dfe2f3;
-  --color-rani: #c2185b;
-  --color-rani-dark: #9a1147;
+  --color-ink: #2a0b0e;
+  --color-neel: #6d1a24;
+  --color-neel-soft: #f4e5dc;
+  --color-rani: #8e1f2d;
+  --color-rani-dark: #6b1520;
   --color-zari: #b8913a;
-  --color-zari-light: #e8d49c;
-  --color-mist: #eef0f7;
-  --color-line: #d9dce8;
-  --color-muted: #555b78;
+  --color-zari-light: #ecd9a8;
+  --color-mist: #f5ede1;
+  --color-line: #e5d6c2;
+  --color-muted: #6b5750;
   --color-parrot: #2e7d4f;
-  --color-paper: #ffffff;
+  --color-paper: #fdf9f3;
   --font-display: var(--font-rozha), Georgia, serif;
   --font-sans: var(--font-mukta), system-ui, sans-serif;
 }
@@ -70,7 +73,7 @@ body {
   animation: weft 1.1s cubic-bezier(.6,0,.2,1) 1.2s both;
 }
 .loom-reveal {
-  animation: reveal .9s ease 1.9s both;
+  animation: reveal .5s ease .35s both; /* short delay: calls to action must appear quickly */
 }
 @keyframes warp { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @keyframes weft { from { transform: scaleX(0); } to { transform: scaleX(1); } }

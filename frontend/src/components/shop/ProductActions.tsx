@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { availabilityLabel, discount, money } from "@/lib/format";
+import { availabilityLabel, availabilityStateLabel, discount, money } from "@/lib/format";
 import type { ProductDetail } from "@/lib/types";
 
 import { EnquiryForm } from "./EnquiryForm";
@@ -15,6 +15,8 @@ export function ProductActions({ p }: { p: ProductDetail }) {
   const variant = p.variants.find((v) => v.id === variantId) ?? null;
   const price = variant?.price ?? p.price;
   const availability = variant?.availability ?? p.availability;
+  const stateKey = variant?.availability_state ?? p.availability_state ?? "confirm";
+  const soldOut = stateKey === "sold_out";
   const items = [{ product_id: p.id, variant_id: variantId }];
   const off = price === p.price ? discount(p.price, p.compare_at_price) : null;
 
@@ -32,10 +34,10 @@ export function ProductActions({ p }: { p: ProductDetail }) {
         </p>
         <p className="text-sm text-muted">Inclusive of taxes. Final price confirmed when we reply.</p>
       </div>
-      <p className={`inline-flex items-center gap-2 font-medium ${availability === "out_of_stock" ? "text-muted" : "text-parrot"}`}>
-        <span className={`h-2 w-2 rounded-full ${availability === "out_of_stock" ? "bg-muted" : "bg-parrot"}`} />
-        {availabilityLabel[availability]}
-        {availability === "in_stock" && p.stock_quantity != null && p.stock_quantity <= 2 && `, only ${p.stock_quantity} left`}
+      <p data-testid="availability" className={`inline-flex items-center gap-2 font-medium ${soldOut ? "text-muted" : "text-parrot"}`}>
+        <span className={`h-2 w-2 rounded-full ${soldOut ? "bg-muted" : "bg-parrot"}`} />
+        {availabilityStateLabel[stateKey]}
+        {availability === "made_to_order" && `, ${availabilityLabel.made_to_order.toLowerCase()}`}
       </p>
 
       {p.variants.length > 0 && (
@@ -46,7 +48,7 @@ export function ProductActions({ p }: { p: ProductDetail }) {
               <label key={v.id} className={`cursor-pointer rounded-md border px-4 py-2 ${v.id === variantId ? "border-ink bg-mist" : "border-line hover:border-ink/40"}`}>
                 <input type="radio" name="variant" className="sr-only" checked={v.id === variantId} onChange={() => setVariantId(v.id)} />
                 <span className="block text-sm font-medium">{v.name}</span>
-                <span className="text-xs text-muted">{money(v.price)}, {availabilityLabel[v.availability].toLowerCase()}</span>
+                <span className="text-xs text-muted">{money(v.price)}, {(availabilityStateLabel[v.availability_state ?? "confirm"]).toLowerCase()}</span>
               </label>
             ))}
           </div>

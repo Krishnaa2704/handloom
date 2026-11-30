@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+import { STATIC_SECURITY_HEADERS } from "./src/lib/security-headers";
+
 // Where the Next.js server reaches FastAPI. Browser code always calls /api/*,
 // which is proxied here, so the backend never needs to be exposed separately.
 const backend = process.env.BACKEND_INTERNAL_URL ?? "http://localhost:8000";
@@ -15,11 +17,8 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/:path*",
-        headers: [
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "X-Frame-Options", value: "SAMEORIGIN" },
-        ],
+        // Content-Security-Policy and HSTS are set per request in src/proxy.ts.
+        headers: STATIC_SECURITY_HEADERS,
       },
     ];
   },

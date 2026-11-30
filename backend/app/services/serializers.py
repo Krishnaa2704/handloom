@@ -3,12 +3,13 @@
 Public serializers only ever include approved images of published products.
 Staff serializers use short-lived signed URLs so private uploads stay private.
 """
-from ..core.enums import ImageKind, ImageStatus
+from ..core.enums import AvailabilityState, ImageKind, ImageStatus
 from ..core.storage import public_media_path, signed_media_path
 from ..models import Enquiry, Product, ProductImage, ProductReview, User
 from ..schemas.catalog import CategoryOut, ColorOut, MaterialOut, TagOut
 from ..schemas.common import UserRef
 from ..schemas.engagement import EnquiryItemOut, EnquiryOut
+from .availability import product_state, variant_states
 from ..schemas.product import (
     ImagePublic,
     ImageStaff,
@@ -64,6 +65,7 @@ def image_staff(img: ProductImage) -> ImageStaff:
         original_filename=img.original_filename,
         uploaded_by_id=img.uploaded_by_id,
         created_at=img.created_at,
+        upload_key=img.upload_key,
     )
 
 
@@ -91,11 +93,14 @@ def product_card(p: Product) -> ProductCard:
         hover_image=image_public(hover) if hover else None,
         has_ai_preview=bool(ai),
         published_at=p.published_at,
+        media_published_at=p.media_published_at,
+        availability_state=product_state(p).value,
     )
 
 
 def product_detail(p: Product) -> ProductDetail:
     card = product_card(p)
+    vstates = variant_states(p)
     verified = p.handloom_verified
     return ProductDetail(
         **card.model_dump(),
@@ -115,7 +120,8 @@ def product_detail(p: Product) -> ProductDetail:
         care_instructions=p.care_instructions,
         handloom_verified=verified,
         artisan_info=p.artisan_info if verified else None,
-        stock_quantity=p.stock_quantity,
+        # Kept for older clients; derived from stock balances, never from stock_quantity.
+        limited_availability=card.availability_state == AvailabilityState.LIMITED,
         secondary_colors=[ColorOut.model_validate(c) for c in p.secondary_colors],
         tags=[TagOut.model_validate(t) for t in p.tags],
         images=[image_public(i) for i in public_images(p)],
@@ -128,6 +134,7 @@ def product_detail(p: Product) -> ProductDetail:
                 price=float(v.price_override if v.price_override is not None else p.price),
                 availability=v.availability,
                 image_id=v.image_id,
+                availability_state=vstates[v.id].value,
             )
             for v in p.variants
         ],
@@ -184,6 +191,11 @@ def review_entry(r: ProductReview) -> ReviewEntry:
 def enquiry_out(e: Enquiry) -> EnquiryOut:
     return EnquiryOut(
         id=e.id,
+        reference=e.reference,
+        enquiry_type=e.enquiry_type,
+        business_name=e.business_name,
+        quoted_amount=e.quoted_amount,
+        quote_valid_until=e.quote_valid_until,
         name=e.name,
         email=e.email,
         phone=e.phone,
@@ -193,6 +205,7 @@ def enquiry_out(e: Enquiry) -> EnquiryOut:
         status=e.status,
         staff_notes=e.staff_notes,
         handled_by=user_ref(e.handled_by),
+        customer_id=e.customer_id,
         items=[
             EnquiryItemOut(
                 product_id=i.product_id,
@@ -200,6 +213,7 @@ def enquiry_out(e: Enquiry) -> EnquiryOut:
                 product_sku=i.product_sku,
                 product_slug=i.product_slug,
                 variant_name=i.variant_name,
+                quantity=i.quantity,
                 price_at_enquiry=i.price_at_enquiry,
             )
             for i in e.items

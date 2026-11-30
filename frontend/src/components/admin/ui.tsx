@@ -68,9 +68,15 @@ const statusTone: Record<string, string> = {
   succeeded: "bg-[#dff0e6] text-parrot",
   failed: "bg-[#fbe1ea] text-rani-dark",
   cancelled: "bg-mist text-muted",
+  initiated: "bg-zari-light text-ink",
   new: "bg-rani text-white",
   contacted: "bg-neel-soft text-neel",
+  quoted: "bg-neel text-white",
+  converted: "bg-parrot text-white",
   closed: "bg-mist text-muted",
+  spam: "bg-mist text-muted line-through",
+  wholesale: "bg-ink text-white",
+  retail: "bg-mist text-ink",
 };
 
 export function StatusBadge({ status, label }: { status: string; label?: string }) {

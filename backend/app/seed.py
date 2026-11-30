@@ -3,7 +3,8 @@
     python -m app.seed           # only if the catalogue is empty
     python -m app.seed --reset   # wipe app data and uploaded files, then reseed
 
-Sample photos are generated artwork (see seed_art.py), not real product photos.
+Sample photos are placeholders: model photos recoloured per product (app/sample_photos),
+or generated artwork (seed_art.py) if those files are missing. Replace before launch.
 """
 import argparse
 import io
@@ -40,7 +41,9 @@ from .models import (
     Tag,
     User,
 )
+from . import sample_photos
 from .seed_art import render_saree
+from .services.enquiries import new_reference
 from .services.users import DEMO_UIDS, accounts, ensure_roles
 
 log = logging.getLogger("handlooms.seed")
@@ -178,9 +181,16 @@ def _try_firebase_logins() -> None:
 
 
 def _add_images(db, storage, p, spec, seed, uploader, status):
-    full, close = render_saree(spec, seed)
+    # Placeholder model photos recoloured to the product's colour; drawn artwork if they're missing.
+    if sample_photos.available():
+        category = db.get(Category, p.category_id).name if p.category_id else ""
+        full, close = sample_photos.render(category, spec["body"], seed)
+        labels = ("sample photo, full length", "sample photo, drape close-up")
+    else:
+        full, close = render_saree(spec, seed)
+        labels = ("full drape", "border and pallu close-up")
     imgs = []
-    for order, (data, label) in enumerate(((full, "full drape"), (close, "border and pallu close-up"))):
+    for order, (data, label) in enumerate(zip((full, close), labels)):
         st = storage.save_bytes(data, original_filename=f"sample-{p.slug}-{order + 1}.jpg")
         img = ProductImage(
             product_id=p.id, kind=ImageKind.ORIGINAL.value, status=status, storage_key=st.storage_key,
@@ -253,10 +263,62 @@ def _make_product(db, row, idx, creator, lookups, status, storage, now, image_st
     return p, imgs
 
 
+# Sample opening counts (shop, warehouse) cycling through every public availability state:
+# available, limited, not yet counted ("confirm"), sold out, available, warehouse only.
+SAMPLE_COUNTS = [(4, 10), (1, 0), None, (0, 0), (2, 6), (0, 3)]
+
+
+def seed_inventory(db, products, admin, worker) -> None:
+    """Main Shop and Warehouse, the demo worker assigned to the shop, and opening counts.
+
+    Uses the same transactional ledger as real stock operations (opening_count movements),
+    so sample stock follows every inventory rule. Counts are illustrative only.
+    """
+    from .models import Location, WorkerLocation
+    from .services.inventory import Line, apply_lines, resolve_sku
+
+    if db.scalar(select(func.count(Location.id))):
+        return
+    shop = Location(code="SHOP", name="Main Shop", kind="shop")
+    warehouse = Location(code="WH", name="Warehouse", kind="warehouse")
+    db.add_all([shop, warehouse])
+    db.flush()
+    db.add(WorkerLocation(user_id=worker.id, location_id=shop.id, is_current=True, assigned_by_id=admin.id))
+    lines = []
+    for idx, p in enumerate(products):
+        counts = SAMPLE_COUNTS[idx % len(SAMPLE_COUNTS)]
+        if counts is None:
+            continue
+        skus = [v.sku for v in p.variants] or [p.sku]
+        for sku in skus:
+            item = resolve_sku(db, sku)
+            for loc, qty in zip((shop, warehouse), counts):
+                lines.append(Line(location_id=loc.id, item=item, kind="opening_count", set_to=qty,
+                                  reason="Sample opening count", reference="SEED"))
+    apply_lines(db, lines, admin.id)
+    db.commit()
+
+
+def seed_site_content(db) -> None:
+    """Website defaults (idempotent): settings row, homepage sections in the current order,
+    a sample announcement. No testimonials or other invented content."""
+    from .models import HomepageSection
+    from .schemas.site import SECTION_KEYS
+    from .services.site_settings import get_site_settings
+
+    row = get_site_settings(db)
+    if row.announcement_text is None:
+        row.announcement_text = "New sarees are added every week. Ask us on WhatsApp to confirm availability."
+    if db.scalar(select(func.count(HomepageSection.id))) == 0:
+        db.add_all(HomepageSection(key=k, position=i, is_visible=True) for i, k in enumerate(SECTION_KEYS))
+    db.commit()
+
+
 def seed(db, do_reset: bool) -> None:
     if do_reset:
         reset(db)
     elif db.scalar(select(func.count(Product.id))):
+        seed_site_content(db)
         log.info("Catalogue already has products. Use --reset to reload sample data.")
         return
     s = get_settings()
@@ -283,6 +345,11 @@ def seed(db, do_reset: bool) -> None:
         p.approved_by_id = admin.id
         p.approved_at = now - timedelta(days=len(P) - idx, hours=2)
         p.published_at = now - timedelta(days=len(P) - idx)
+        p.media_published_at = p.published_at
+        for img in imgs:
+            img.approved_at = p.approved_at
+        if idx in (2, 5):  # sample: older listings that later received new photos
+            p.media_published_at = now - timedelta(hours=idx)
         db.add(ProductReview(product_id=p.id, author_id=admin.id, action=ReviewAction.PUBLISHED.value,
                              from_status=S.APPROVED.value, to_status=S.PUBLISHED.value))
         if idx in (0, 3):
@@ -367,19 +434,26 @@ def seed(db, do_reset: bool) -> None:
                                  from_status=S.SUBMITTED.value, to_status=status, comment=note))
 
     # Leads.
-    e1 = Enquiry(name="Meera Iyer", email="meera@example.com", phone="+91 98450 00001", city="Chennai",
+    e1 = Enquiry(reference=new_reference(db), name="Meera Iyer", email="meera@example.com", phone="+91 98450 00001", city="Chennai",
                  message="Is the blouse stitching available in 10 days?", channel="form")
     e1.items = [EnquiryItem(product_id=published[0][0].id, product_name=published[0][0].name, product_sku=published[0][0].sku,
                             product_slug=published[0][0].slug, price_at_enquiry=f"₹{float(published[0][0].price):,.0f}")]
-    e2 = Enquiry(channel="whatsapp", message=None)
+    e2 = Enquiry(reference=new_reference(db), channel="whatsapp", status="initiated", message=None)
     e2.items = [EnquiryItem(product_id=published[6][0].id, product_name=published[6][0].name, product_sku=published[6][0].sku,
                             product_slug=published[6][0].slug, price_at_enquiry=f"₹{float(published[6][0].price):,.0f}")]
-    e3 = Enquiry(name="Farah Khan", email="farah@example.com", message="Looking for a maroon Banarasi under ₹20,000.",
+    e3 = Enquiry(reference=new_reference(db), name="Farah Khan", email="farah@example.com", message="Looking for a maroon Banarasi under ₹20,000.",
                  channel="form", status="contacted", handled_by_id=admin.id, staff_notes="Shared 3 options on email.")
-    db.add_all([e1, e2, e3, NewsletterSubscriber(email="subscriber@example.com")])
+    e4 = Enquiry(reference=new_reference(db), enquiry_type="wholesale", business_name="Lakshmi Silks", name="Lakshmi Rao",
+                 phone="+91 98480 00002", city="Vijayawada", channel="form",
+                 message="Need assorted colours for our Diwali stock. Delivery before 20th.")
+    e4.items = [EnquiryItem(product_id=p.id, product_name=p.name, product_sku=p.sku, product_slug=p.slug, quantity=q,
+                            price_at_enquiry=f"₹{float(p.price):,.0f}") for (p, _), q in ((published[1], 20), (published[4], 15))]
+    db.add_all([e1, e2, e3, e4, NewsletterSubscriber(email="subscriber@example.com")])
     db.add(AuditLog(actor_id=admin.id, action="seed.load", entity_type="system", details={"products": len(P) + len(worker_rows)}))
     db.commit()
-    log.info("Seeded %d published sarees, %d worker submissions, 3 AI jobs, 3 enquiries", len(P), len(worker_rows))
+    seed_site_content(db)
+    seed_inventory(db, [p for p, _ in published], admin, worker)
+    log.info("Seeded %d published sarees, %d worker submissions, 3 AI jobs, 4 enquiries", len(P), len(worker_rows))
     _try_firebase_logins()
 
 

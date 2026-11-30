@@ -4,7 +4,7 @@ A handloom saree store and content-management system: a public storefront, a sta
 
 | Part | Stack |
 |---|---|
-| Frontend | Next.js 16.3.5 (App Router), React 19, TypeScript, Tailwind CSS v4 |
+| Frontend | Next.js 16.4 (App Router), React 19, TypeScript, Tailwind CSS v4 |
 | Backend | Python, FastAPI, SQLAlchemy 2, Alembic, Pillow |
 | Database | PostgreSQL (Docker Compose) |
 | Auth | Firebase Authentication (local emulator by default), SMS two-step verification for admins |
@@ -153,7 +153,9 @@ Frontend checks:
 ```powershell
 cd frontend
 npm.cmd run lint
+npm.cmd test
 npm.cmd run build
+npm.cmd run cf:build   # Cloudflare Workers bundle (OpenNext)
 ```
 
 ## 9. Using a real Firebase project
@@ -165,7 +167,15 @@ npm.cmd run build
 5. Frontend `.env.local`: set the `NEXT_PUBLIC_FIREBASE_*` values from your web app config and remove `NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_URL`.
 6. Create the first admin in the Firebase console with the same email as an admin row in the database. Or, while still on the emulator, use the Staff page and then recreate that login in the real project. Users are linked by verified email on first sign-in.
 
-## 10. Production readiness (phase 9: documented, not implemented)
+## 10. Production
+
+**Go-live guide: [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md)**: free-tier pilot on Cloudflare Workers
+(storefront, `frontend/wrangler.jsonc`), Render (API, `render.yaml`), Neon (Postgres), Cloudinary (photos) and Firebase
+Auth, including the first admin (`python -m app.create_admin`), smoke checklist, free-tier limits and rollback.
+CI: `.github/workflows/ci.yml`; optional keep-warm ping: `.github/workflows/keep-warm.yml`.
+
+Older notes (phase 9):
+
 
 - **Hosting:** frontend on Vercel or a container host; backend container on Cloud Run, Render or similar; managed PostgreSQL. Run `alembic upgrade head` in the release step.
 - **Settings:** `ENVIRONMENT=production` hides `/docs`, disables demo accounts and blocks the seed script. Set a long random `MEDIA_SIGNING_SECRET`, exact `CORS_ORIGINS`, and secrets from the platform's secret manager.

@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     Table,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -49,6 +50,8 @@ class Product(TimestampMixin, Base):
         ),
         CheckConstraint("stock_quantity IS NULL OR stock_quantity >= 0", name="ck_products_stock"),
         Index("ix_products_status_published_at", "status", "published_at"),
+        Index("ix_products_status_media_published_at", "status", "media_published_at"),
+        UniqueConstraint("idempotency_key", name="uq_products_idempotency_key"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -111,7 +114,13 @@ class Product(TimestampMixin, Base):
     rejected_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     rejection_reason: Mapped[str | None] = mapped_column(Text)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When approved original photos last became public. Set on first publish and
+    # bumped only when a new original photo is approved on a live product, so
+    # price/stock/description edits never reorder freshness feeds.
+    media_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Idempotency-Key of the request that created this draft (worker autosave retries).
+    idempotency_key: Mapped[str | None] = mapped_column(String(64))
 
     category: Mapped[Category | None] = relationship(lazy="joined")
     material: Mapped[Material | None] = relationship(lazy="joined")
@@ -134,6 +143,11 @@ class Product(TimestampMixin, Base):
     )
     created_by: Mapped[User | None] = relationship(foreign_keys=[created_by_id], lazy="joined")
     submitted_by: Mapped[User | None] = relationship(foreign_keys=[submitted_by_id], lazy="joined")
+    # Stock per location, used to derive the public availability state. Read-only here:
+    # balances change only through app/services/inventory.py.
+    inventory_balances: Mapped[list["InventoryBalance"]] = relationship(  # noqa: F821
+        viewonly=True, lazy="selectin"
+    )
 
 
 class ProductImage(Base):
@@ -143,6 +157,7 @@ class ProductImage(Base):
         CheckConstraint(f"status IN ({values(ImageStatus)})", name="ck_product_images_status"),
         Index("ix_product_images_product_sort", "product_id", "sort_order"),
         Index("ix_product_images_product_checksum", "product_id", "checksum"),
+        UniqueConstraint("product_id", "upload_key", name="uq_product_images_product_upload_key"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -153,6 +168,8 @@ class ProductImage(Base):
     status: Mapped[str] = mapped_column(String(20), default=ImageStatus.PENDING.value, nullable=False)
     storage_key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     thumb_key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    # Private full-resolution copy (KEEP_ORIGINALS=true); never served publicly.
+    original_key: Mapped[str | None] = mapped_column(String(255), unique=True)
     original_filename: Mapped[str | None] = mapped_column(String(255))
     content_type: Mapped[str] = mapped_column(String(50), nullable=False)
     file_size: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -162,11 +179,18 @@ class ProductImage(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     alt_text: Mapped[str | None] = mapped_column(String(300))
     uploaded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Idempotency-Key sent with the upload, so a retried upload returns this image.
+    upload_key: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
     product: Mapped[Product] = relationship(back_populates="images")
+
+    @property
+    def stored_keys(self) -> list[str]:
+        return [k for k in (self.storage_key, self.thumb_key, self.original_key) if k]
 
 
 class ProductVariant(TimestampMixin, Base):
@@ -174,6 +198,8 @@ class ProductVariant(TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint(f"availability IN ({values(Availability)})", name="ck_variants_availability"),
         CheckConstraint("price_override IS NULL OR price_override >= 0", name="ck_variants_price"),
+        # Lets stock tables require that a variant belongs to the row's product.
+        UniqueConstraint("id", "product_id", name="uq_product_variants_id_product"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

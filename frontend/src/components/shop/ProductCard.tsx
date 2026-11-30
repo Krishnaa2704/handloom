@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { mediaUrl } from "@/lib/api";
-import { availabilityLabel, discount, money } from "@/lib/format";
+import { availabilityStateLabel, discount, money } from "@/lib/format";
 import type { ProductCard as Card } from "@/lib/types";
 
 import { WishlistButton } from "./WishlistButton";
@@ -40,9 +40,9 @@ export function ProductCard({ p, priority = false }: { p: Card; priority?: boole
               AI model preview
             </span>
           )}
-          {p.availability !== "in_stock" && (
-            <span className={`absolute bottom-2 left-2 rounded px-2 py-0.5 text-xs font-medium ${p.availability === "out_of_stock" ? "bg-white text-muted" : "bg-zari-light text-ink"}`}>
-              {availabilityLabel[p.availability]}
+          {p.availability_state && (
+            <span className={`absolute bottom-2 left-2 rounded px-2 py-0.5 text-xs font-medium ${p.availability_state === "sold_out" ? "bg-white text-muted" : p.availability_state === "available" ? "bg-white/90 text-parrot" : "bg-zari-light text-ink"}`}>
+              {availabilityStateLabel[p.availability_state]}
             </span>
           )}
         </div>
