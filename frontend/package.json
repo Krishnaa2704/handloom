@@ -9,7 +9,7 @@
     "lint": "eslint",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf:deploy": "node scripts/check-deploy-env.mjs && opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "test": "node --test --experimental-transform-types --no-warnings=ExperimentalWarning tests/*.test.mjs"
   },
   "dependencies": {
