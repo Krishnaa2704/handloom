@@ -43,6 +43,22 @@ Every agent updates this file after each completed module. Newest entries go at 
 
 ## Log
 
+### 2026-11-30 · Claude (workstream I) · SEO completion and Playwright smoke suite (`ws/i-seo-e2e`)
+
+- Added `app/sitemap.ts` (from `GET /sitemap`, with lastModified and image entries; static pages if the API is down)
+  and `app/robots.ts` (disallows `/admin`, `/account`, `/wishlist`, `/api/`; allows `/api/media/`).
+- Product page: Product JSON-LD (honest availability: available/limited → InStock, sold_out → OutOfStock, confirm →
+  omitted; no ratings), BreadcrumbList plus visible breadcrumb, canonical, first real photo as Open Graph/Twitter image.
+  API 404 and 410 show the "no longer available" page; `src/proxy.ts` checks full document loads of `/sarees/<slug>`
+  first so crawlers get a real 404/410 status (streaming otherwise forces a soft 404). Fails open if the API is slow.
+- `/sarees`: canonical keeps one landing filter and the page number only; `q` and deep combinations are noindex.
+  `/wishlist` noindex (new `wishlist/layout.tsx`); `/account/*` was already noindex.
+- Playwright suite `frontend/e2e/` (`npm run e2e`, `E2E_BASE_URL`, default http://localhost:3109; `E2E_CHROMIUM`
+  optional): 16 tests, all passing against a production build on a seeded dev DB. Every test fails on console errors
+  or CSP violations. The wishlist save → `/wishlist` flow could not be reproduced as broken (guest, desktop and
+  393 px, pre-hydration taps); it is now covered by a regression test. Signed-in sync is untested (needs emulator).
+- Not covered by an automated test: the 410 path (checked manually by archiving a seeded saree).
+
 ### 2026-11-30 · Claude (integrator) · All workstreams merged and verified
 
 - Resumed the five paused workstreams, then asked them to wrap up early to save credits. Each finished its core scope
