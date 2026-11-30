@@ -16,10 +16,8 @@ checks the image may be shown → redirect to Cloudinary.
 Secrets go **only** into provider dashboards (Render, Cloudflare). Never commit them, never paste them into
 `render.yaml`, `wrangler.jsonc`, issues or chat.
 
-> **Depends on workstream F.** `STORAGE_BACKEND=cloudinary`, `CLOUDINARY_URL` and `FIREBASE_SERVICE_ACCOUNT_JSON`
-> come from the image-pipeline / Cloudinary package. Deploy only a `main` that contains it: on older code the API
-> refuses to start with `STORAGE_BACKEND=cloudinary`. Until then, Firebase credentials can be given as a Render
-> *Secret File* (see step 4).
+> **Deploy from `main`.** Render builds the `main` branch, so merge pull request #1 first. The Cloudinary storage
+> backend and `FIREBASE_SERVICE_ACCOUNT_JSON` support are included there.
 
 You need: a GitHub account with this repository, a computer with Git, Node.js 22 and Python 3.12, about two hours.
 
