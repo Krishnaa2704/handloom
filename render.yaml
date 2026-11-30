@@ -1,0 +1,68 @@
+# Render Blueprint for the Handlooms API (FastAPI) on the free plan.
+# Render dashboard > New > Blueprint > pick this repository. Values marked
+# `sync: false` are secrets: Render asks for them when the Blueprint is first
+# created and never reads them from this file. Step-by-step: docs/DEPLOYMENT_GUIDE.md
+#
+# Free plan notes: the service sleeps after ~15 minutes without traffic (first
+# request then takes ~30-60 s; the storefront shows a "waking up" state), and
+# pre-deploy commands are a paid feature, so migrations run in the start command
+# before the server starts.
+services:
+  - type: web
+    name: handlooms-api
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: backend
+    branch: main
+    autoDeploy: true
+    buildCommand: pip install -r requirements.txt
+    # 1) refuse unsafe production settings, 2) migrate, 3) serve.
+    startCommand: >-
+      python -m app.core.config &&
+      alembic upgrade head &&
+      uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /health
+    envVars:
+      # ---- safe, non-secret values ----
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: ENVIRONMENT
+        value: production
+      - key: AI_PROVIDER
+        value: disabled
+      - key: SEED_DEMO_USERS
+        value: "false"
+      - key: REQUIRE_ADMIN_MFA
+        value: "true"
+      - key: STORAGE_BACKEND
+        value: cloudinary
+      - key: LOG_FORMAT
+        value: json
+      # Browser -> Cloudflare Worker -> Render proxy -> API. Verify after the first
+      # deploy (docs/DEPLOYMENT_GUIDE.md, "Client IPs") and adjust if needed.
+      - key: TRUSTED_PROXY_HOPS
+        value: "2"
+      # ---- secrets: entered in the Render dashboard ----
+      # Neon *direct* connection string, e.g. postgresql://USER:PASSWORD@HOST/DB?sslmode=require
+      - key: DATABASE_URL
+        sync: false
+      # Random, at least 32 characters: python -c "import secrets; print(secrets.token_urlsafe(48))"
+      - key: MEDIA_SIGNING_SECRET
+        sync: false
+      # cloudinary://API_KEY:API_SECRET@CLOUD_NAME (Cloudinary dashboard > API Keys)
+      - key: CLOUDINARY_URL
+        sync: false
+      # Firebase console > Project settings > Service accounts > Generate new private key (paste the JSON)
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      # Exact https:// origin(s) of the storefront, comma-separated (e.g. the workers.dev URL)
+      - key: CORS_ORIGINS
+        sync: false
+      # Shop contact defaults (used once; editable later in the admin Settings page)
+      - key: STORE_EMAIL
+        sync: false
+      - key: WHATSAPP_NUMBER
+        sync: false
