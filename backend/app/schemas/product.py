@@ -31,6 +31,8 @@ class VariantPublic(BaseModel):
     price: float
     availability: str
     image_id: int | None
+    # available | limited | confirm | sold_out, derived from stock. Never a count.
+    availability_state: str = "confirm"
 
 
 class ProductCard(BaseModel):
@@ -51,6 +53,8 @@ class ProductCard(BaseModel):
     has_ai_preview: bool
     published_at: datetime | None
     media_published_at: datetime | None = None
+    # available | limited | confirm | sold_out, derived from stock. Never a count.
+    availability_state: str = "confirm"
 
 
 class ProductDetail(ProductCard):

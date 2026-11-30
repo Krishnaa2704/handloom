@@ -4,6 +4,14 @@ from .audit import AuditLog
 from .catalog import Category, Color, Material, Tag
 from .customer import Customer, CustomerDeletionRequest, CustomerProfile, CustomerWishlistItem
 from .engagement import Enquiry, EnquiryItem, NewsletterSubscriber
+from .inventory import (
+    InventoryBalance,
+    Location,
+    StockMovement,
+    StockTransfer,
+    StockTransferItem,
+    WorkerLocation,
+)
 from .product import Product, ProductImage, ProductVariant, product_secondary_colors, product_tags
 from .site import HomepageBanner, HomepageSection, InstagramPost, SiteSettings
 from .user import Role, User, user_roles
@@ -24,6 +32,8 @@ __all__ = [
     "HomepageBanner",
     "HomepageSection",
     "InstagramPost",
+    "InventoryBalance",
+    "Location",
     "Material",
     "NewsletterSubscriber",
     "Product",
@@ -32,8 +42,12 @@ __all__ = [
     "ProductVariant",
     "Role",
     "SiteSettings",
+    "StockMovement",
+    "StockTransfer",
+    "StockTransferItem",
     "Tag",
     "User",
+    "WorkerLocation",
     "product_secondary_colors",
     "product_tags",
     "user_roles",

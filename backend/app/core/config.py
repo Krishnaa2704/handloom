@@ -66,6 +66,10 @@ class Settings(BaseSettings):
     store_phone: str = "+91 90000 00000"
     store_address: str = "Showroom visits by appointment"
 
+    # --- Inventory ---
+    # How sold-out products appear in public listings: show | demote | hide.
+    sold_out_policy: str = "show"
+
     # --- Rate limiting (per client IP, in-process) ---
     rate_limit_enquiries_per_hour: int = 10
 

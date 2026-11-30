@@ -8,6 +8,14 @@ export const availabilityLabel: Record<string, string> = {
   out_of_stock: "Sold out",
 };
 
+/** Public availability, derived from stock. Text labels, so colour is never the only cue. */
+export const availabilityStateLabel: Record<string, string> = {
+  available: "Available",
+  limited: "Limited availability",
+  confirm: "Confirm availability",
+  sold_out: "Sold out",
+};
+
 export const statusLabel: Record<string, string> = {
   initiated: "WhatsApp opened",
   quoted: "Quoted",

@@ -24,6 +24,7 @@ from ..services import catalog as catalog_svc
 from ..services import enquiries as enquiry_svc
 from ..services import homepage as homepage_svc
 from ..services import site_settings as site_svc
+from ..services import availability
 from ..services import products as product_svc
 from ..services.serializers import product_card, product_detail, public_images
 
@@ -34,7 +35,8 @@ SortParam = Literal["newest", "recently_updated", "whats_new", "price_asc", "pri
 
 def _list(db, page, page_size, sort, **filters) -> Page[ProductCard]:
     stmt = product_svc.public_query(**filters)
-    rows, total = product_svc.paginate(db, stmt, page, page_size, product_svc.SORTS[sort])
+    stmt, order = availability.apply_sold_out_policy(db, stmt, product_svc.SORTS[sort])
+    rows, total = product_svc.paginate(db, stmt, page, page_size, order)
     return Page[ProductCard](
         items=[product_card(p) for p in rows], total=total, page=page, page_size=page_size,
         pages=product_svc.pages(total, page_size),
@@ -84,7 +86,8 @@ def product_facets(db: Session = Depends(get_db)):
 
 @router.get("/products/suggest", response_model=list[SearchSuggestion])
 def suggest(q: str = Query(..., min_length=2, max_length=100), db: Session = Depends(get_db)):
-    rows, _ = product_svc.paginate(db, product_svc.public_query(q=q), 1, 6, product_svc.SORTS["featured"])
+    stmt, order = availability.apply_sold_out_policy(db, product_svc.public_query(q=q), product_svc.SORTS["featured"])
+    rows, _ = product_svc.paginate(db, stmt, 1, 6, order)
     out = []
     for p in rows:
         imgs = public_images(p)
@@ -104,7 +107,8 @@ def get_product(slug_or_id: str, db: Session = Depends(get_db)):
 @router.get("/products/{slug_or_id}/related", response_model=list[ProductCard])
 def related(slug_or_id: str, limit: int = Query(8, ge=1, le=16), db: Session = Depends(get_db)):
     p = product_svc.get_public_product(db, slug_or_id)
-    return [product_card(r) for r in product_svc.related_products(db, p, limit)]
+    rows = availability.apply_policy_to_list(db, product_svc.related_products(db, p, limit))
+    return [product_card(r) for r in rows]
 
 
 @router.get("/categories", response_model=list[CategoryWithCount])
