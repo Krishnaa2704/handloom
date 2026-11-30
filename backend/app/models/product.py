@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     Table,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -50,6 +51,7 @@ class Product(TimestampMixin, Base):
         CheckConstraint("stock_quantity IS NULL OR stock_quantity >= 0", name="ck_products_stock"),
         Index("ix_products_status_published_at", "status", "published_at"),
         Index("ix_products_status_media_published_at", "status", "media_published_at"),
+        UniqueConstraint("idempotency_key", name="uq_products_idempotency_key"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -117,6 +119,8 @@ class Product(TimestampMixin, Base):
     # price/stock/description edits never reorder freshness feeds.
     media_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Idempotency-Key of the request that created this draft (worker autosave retries).
+    idempotency_key: Mapped[str | None] = mapped_column(String(64))
 
     category: Mapped[Category | None] = relationship(lazy="joined")
     material: Mapped[Material | None] = relationship(lazy="joined")
@@ -148,6 +152,7 @@ class ProductImage(Base):
         CheckConstraint(f"status IN ({values(ImageStatus)})", name="ck_product_images_status"),
         Index("ix_product_images_product_sort", "product_id", "sort_order"),
         Index("ix_product_images_product_checksum", "product_id", "checksum"),
+        UniqueConstraint("product_id", "upload_key", name="uq_product_images_product_upload_key"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -168,6 +173,8 @@ class ProductImage(Base):
     alt_text: Mapped[str | None] = mapped_column(String(300))
     uploaded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Idempotency-Key sent with the upload, so a retried upload returns this image.
+    upload_key: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

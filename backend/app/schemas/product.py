@@ -137,6 +137,10 @@ class ProductWrite(BaseModel):
 
     variants: list[VariantWrite] = Field(default_factory=list, max_length=30)
 
+    # Optimistic concurrency: the `updated_at` the client last loaded. When given,
+    # the save is refused with 409 `edit_conflict` if the product changed since.
+    expected_updated_at: datetime | None = None
+
     @field_validator(
         "name", "short_description", "description", "pattern", "occasion", "region",
         "weave_type", "border_type", "pallu_details", "zari_details", "blouse_description",
@@ -201,6 +205,7 @@ class ImageStaff(BaseModel):
     original_filename: str | None
     uploaded_by_id: int | None
     created_at: datetime
+    upload_key: str | None = None
 
 
 class VariantStaff(BaseModel):
@@ -221,6 +226,11 @@ class ReviewEntry(BaseModel):
     comment: str | None
     author: UserRef | None
     created_at: datetime
+
+
+class CompletenessIssue(BaseModel):
+    field: str
+    message: str
 
 
 class ProductStaffListItem(BaseModel):
@@ -290,6 +300,8 @@ class ProductStaff(BaseModel):
     reviews: list[ReviewEntry]
     allowed_actions: list[str]
     can_edit: bool
+    # What still blocks "submit for review" (empty when ready).
+    completeness: list[CompletenessIssue] = []
 
 
 class AssistIssue(BaseModel):

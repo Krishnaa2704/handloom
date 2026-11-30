@@ -30,6 +30,8 @@ export type RequestOptions = {
   signal?: AbortSignal;
   /** Milliseconds before the request is abandoned. Defaults depend on where it runs. */
   timeoutMs?: number;
+  /** Extra request headers, e.g. Idempotency-Key. */
+  headers?: Record<string, string>;
 };
 
 // A hung backend must not hang page renders: server renders give up quickly and
@@ -45,7 +47,7 @@ function timeoutFor(opts: RequestOptions): number {
 }
 
 export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...opts.headers };
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
   let body: BodyInit | undefined;
   if (opts.form) body = opts.form;

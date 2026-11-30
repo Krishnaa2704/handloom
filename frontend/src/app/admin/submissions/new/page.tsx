@@ -1,7 +1,7 @@
 "use client";
 
-import { ProductEditor } from "@/components/admin/ProductEditor";
+import { WorkerEditor } from "@/components/worker/WorkerEditor";
 
 export default function NewSubmission() {
-  return <ProductEditor mode="worker" />;
+  return <WorkerEditor />;
 }

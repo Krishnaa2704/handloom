@@ -1,6 +1,9 @@
 """Product image upload, ordering, review and deletion."""
+import hashlib
+
 from fastapi import Request, UploadFile
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..core import audit
@@ -83,6 +86,71 @@ async def upload_images(
     for img in created:
         db.refresh(img)
     return created
+
+
+def _by_upload_key(db: Session, product_id: int, key: str) -> ProductImage | None:
+    return db.scalar(select(ProductImage).where(ProductImage.product_id == product_id, ProductImage.upload_key == key))
+
+
+def _replay(img: ProductImage, data: bytes) -> ProductImage:
+    if img.checksum != hashlib.sha256(data).hexdigest():
+        raise conflict("This upload key was already used for a different photo", "upload_key_reused")
+    return img
+
+
+async def upload_one(
+    db: Session, p: Product, upload: UploadFile, actor: CurrentUser, request: Request | None,
+    upload_key: str | None = None,
+) -> tuple[ProductImage, bool]:
+    """Store one photo. Returns (image, created).
+
+    With an upload key (the client's Idempotency-Key) a retry after a lost response
+    returns the photo stored the first time instead of adding a copy. The product
+    row is locked so concurrent attempts for the same product run one at a time.
+    """
+    data = await read_limited(upload)
+    db.execute(select(Product.id).where(Product.id == p.id).with_for_update())
+    db.refresh(p)
+    if upload_key and (existing := _by_upload_key(db, p.id, upload_key)) is not None:
+        return _replay(existing, data), False
+    ensure_can_edit(actor, p)
+    originals = [i for i in p.images if i.kind == ImageKind.ORIGINAL]
+    if len(originals) >= MAX_IMAGES_PER_PRODUCT:
+        raise AppError(422, "too_many_images", f"A product can have at most {MAX_IMAGES_PER_PRODUCT} photos")
+    if hashlib.sha256(data).hexdigest() in {i.checksum for i in p.images}:
+        raise conflict(f"{upload.filename or 'This image'} is already attached to this product", "duplicate_image")
+    storage = get_storage()
+    stored = storage.save_upload(data, upload.content_type, upload.filename)
+    order = max((i.sort_order for i in p.images), default=-1) + 1
+    img = ProductImage(
+        product_id=p.id, kind=ImageKind.ORIGINAL.value,
+        status=(ImageStatus.APPROVED if actor.is_admin else ImageStatus.PENDING).value,
+        storage_key=stored.storage_key, thumb_key=stored.thumb_key, original_filename=stored.original_filename,
+        content_type=stored.content_type, file_size=stored.file_size, width=stored.width, height=stored.height,
+        checksum=stored.checksum, sort_order=order, alt_text=f"{p.name} – photo {order + 1}",
+        uploaded_by_id=actor.id, upload_key=upload_key,
+    )
+    try:
+        if img.status == ImageStatus.APPROVED:
+            freshness.on_image_approved(p, img)
+        db.add(img)
+        db.flush()
+        audit.record(db, actor_id=actor.id, action="image.upload", entity_type="product", entity_id=p.id,
+                     details={"image_ids": [img.id], "upload_key": upload_key}, request=request)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        storage.delete(stored.storage_key, stored.thumb_key)
+        winner = _by_upload_key(db, p.id, upload_key) if upload_key else None
+        if winner is None:
+            raise
+        return _replay(winner, data), False
+    except Exception:
+        db.rollback()
+        storage.delete(stored.storage_key, stored.thumb_key)
+        raise
+    db.refresh(img)
+    return img, True
 
 
 def get_image(db: Session, image_id: int) -> ProductImage:

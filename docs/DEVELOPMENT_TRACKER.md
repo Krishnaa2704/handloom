@@ -35,6 +35,20 @@ Then Phase 6 (inventory locations, movements, transfers).
 
 ## Log
 
+### 2026-11-30 · Claude agent C · Worker portal (branch `ws/c-worker`)
+
+- Migration `0007_upload_keys` (down_revision `0003`, integrator re-chains): `product_images.upload_key`
+  (unique per product), `products.idempotency_key`. Round trip tested.
+- API: `POST /worker/submissions/{id}/images/upload` (one photo, `Idempotency-Key`, 201 new / 200 replay,
+  409 `upload_key_reused` / `duplicate_image`); idempotent draft create; PUT `expected_updated_at` with row
+  lock → 409 `edit_conflict`; `completeness` on staff views; `/worker/summary`, `/worker/last-saree`,
+  recent choices in `/worker/options`; list tabs, reviewer feedback, newest activity first.
+- UI: `frontend/src/components/worker/*` (mobile editor with autosave + local recovery copy + conflict
+  handling, camera/gallery uploader with client resize, per-file progress/cancel/retry, submissions list).
+- Tests: backend 85 passed (17 new in `tests/test_worker_portal.py`); frontend lint + typecheck pass.
+  Not run: `npm run build`, browser checks (no Firebase emulator here).
+- Next: browser-test on a real phone; optional IndexedDB persistence of queued photos; location selection once B merges.
+
 ### 2026-11-30 · Claude agent A · Customer accounts (branch `ws/a-customers`)
 
 - Migration `0004_customers` (down_revision `0003`, re-chain on merge): `customers`, `customer_profiles`,
