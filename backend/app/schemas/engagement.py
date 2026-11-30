@@ -57,6 +57,8 @@ class EnquiryCreated(BaseModel):
     id: int
     reference: str | None = None
     whatsapp_url: str | None = None
+    # True when the enquiry was saved to the signed-in customer's account.
+    linked_to_account: bool = False
 
 
 class EnquiryItemOut(BaseModel):
@@ -85,6 +87,7 @@ class EnquiryOut(BaseModel):
     status: str
     staff_notes: str | None
     handled_by: UserRef | None
+    customer_id: int | None = None
     items: list[EnquiryItemOut]
     created_at: datetime
     updated_at: datetime

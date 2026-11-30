@@ -51,8 +51,11 @@ def whatsapp_url(e: Enquiry) -> str:
     return f"https://wa.me/{get_settings().whatsapp_number}?text={quote(text)}"
 
 
-def create_enquiry(db: Session, data: EnquiryCreate) -> tuple[Enquiry, str | None, bool]:
-    """Returns (enquiry, whatsapp_url, created). created is False for a repeated idempotency key."""
+def create_enquiry(db: Session, data: EnquiryCreate, customer_id: int | None = None) -> tuple[Enquiry, str | None, bool]:
+    """Returns (enquiry, whatsapp_url, created). created is False for a repeated idempotency key.
+
+    customer_id comes only from a verified customer sign-in; a replayed key never re-links an enquiry.
+    """
     existing = find_by_idempotency_key(db, data.idempotency_key)
     if existing is not None:
         return existing, whatsapp_url(existing) if existing.channel == EnquiryChannel.WHATSAPP else None, False
@@ -74,6 +77,7 @@ def create_enquiry(db: Session, data: EnquiryCreate) -> tuple[Enquiry, str | Non
         city=data.city,
         message=(data.message or "").strip() or None,
         channel=data.channel,
+        customer_id=customer_id,
         # Opening WhatsApp is not proof a message was sent; staff confirm it later.
         status=(EnquiryStatus.INITIATED if data.channel == EnquiryChannel.WHATSAPP else EnquiryStatus.NEW).value,
     )
@@ -107,7 +111,8 @@ def create_enquiry(db: Session, data: EnquiryCreate) -> tuple[Enquiry, str | Non
             raise
         return winner, whatsapp_url(winner) if winner.channel == EnquiryChannel.WHATSAPP else None, False
     audit.record(db, actor_id=None, action="enquiry.create", entity_type="enquiry", entity_id=e.id,
-                 details={"channel": e.channel, "type": e.enquiry_type, "items": len(e.items), "reference": e.reference})
+                 details={"channel": e.channel, "type": e.enquiry_type, "items": len(e.items), "reference": e.reference,
+                          "customer_linked": customer_id is not None})
     db.commit()
     db.refresh(e)
     return e, whatsapp_url(e) if e.channel == EnquiryChannel.WHATSAPP else None, True

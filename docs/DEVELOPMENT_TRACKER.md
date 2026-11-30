@@ -35,6 +35,18 @@ Then Phase 6 (inventory locations, movements, transfers).
 
 ## Log
 
+### 2026-11-30 · Claude agent A · Customer accounts (branch `ws/a-customers`)
+
+- Migration `0004_customers` (down_revision `0003`, re-chain on merge): `customers`, `customer_profiles`,
+  `customer_wishlist_items`, `customer_deletion_requests`, nullable `enquiries.customer_id`. Round trip tested on seeded data.
+- Customers are a separate principal (`app/core/customer_auth.py`), auto-provisioned on first sign-in; staff auth unchanged.
+- API: `/me/profile`, `/me/wishlist` (merge PUT, DELETE one), `/me/enquiries`, `/me/export`, `/me/delete-request`;
+  `/admin/customers` + mark deletion handled. Signed-in enquiries are linked; guests never linked by email/phone.
+- Frontend: `/account` (sign in/register, profile, enquiries, privacy; noindex), header account icon, wishlist sync,
+  admin Customers page. Firebase SDK loaded only for signed-in customers; separate named Firebase app from staff.
+- Tests: backend 84 passed (16 new in `tests/test_customers.py`). Frontend lint and typecheck pass; build not run.
+- Not tried in a browser (no Firebase emulator here). Firebase email/password sign-up must be enabled in production.
+
 ### 2026-11-29 · Claude · Overnight run started and paused
 
 - 20:5x UTC: plan committed (`docs/OVERNIGHT_PLAN.md`, commit `540654a`); five parallel workstreams started in separate

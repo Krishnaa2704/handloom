@@ -44,6 +44,11 @@ class Enquiry(TimestampMixin, Base):
     quoted_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     quote_valid_until: Mapped[date | None] = mapped_column(Date)
     handled_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # Set only when the enquiry was sent while signed in to a customer account. Guest
+    # enquiries are never linked later by email or phone, which nobody has verified.
+    customer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="SET NULL", name="fk_enquiries_customer_id_customers"), index=True
+    )
 
     items: Mapped[list["EnquiryItem"]] = relationship(
         back_populates="enquiry", cascade="all, delete-orphan", lazy="selectin"

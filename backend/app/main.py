@@ -11,6 +11,8 @@ from .core.config import get_settings
 from .core.errors import register_error_handlers
 from .database import SessionLocal, engine
 from .routers import admin, auth, public, worker
+from .routers import account as account_router
+from .routers import admin_customers as admin_customers_router
 from .services.users import bootstrap_demo_users
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -85,3 +87,5 @@ app.include_router(public.router)
 app.include_router(auth.router)
 app.include_router(worker.router)
 app.include_router(admin.router)
+app.include_router(account_router.router)
+app.include_router(admin_customers_router.router)

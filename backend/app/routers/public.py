@@ -8,6 +8,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..core.config import get_settings
+from ..core.customer_auth import CurrentCustomer, optional_customer
 from ..core.enums import ImageStatus, ProductStatus as S
 from ..core.errors import not_found
 from ..core.ratelimit import client_ip, limiter
@@ -142,16 +143,21 @@ def site_info():
 
 
 @router.post("/enquiries", response_model=EnquiryCreated, status_code=201)
-def create_enquiry(data: EnquiryCreate, request: Request, response: Response, db: Session = Depends(get_db)):
+def create_enquiry(
+    data: EnquiryCreate, request: Request, response: Response, db: Session = Depends(get_db),
+    customer: CurrentCustomer | None = Depends(optional_customer),
+):
+    """Guests need no sign-in. With a valid customer token the enquiry is linked to that account."""
     if data.website:  # honeypot tripped: pretend success, store nothing
         return EnquiryCreated(id=0)
     # A retry of an already-recorded enquiry is answered without using up the rate limit.
     if enquiry_svc.find_by_idempotency_key(db, data.idempotency_key) is None:
         limiter.check(f"enquiry:{client_ip(request)}", get_settings().rate_limit_enquiries_per_hour, 3600)
-    e, url, created = enquiry_svc.create_enquiry(db, data)
+    e, url, created = enquiry_svc.create_enquiry(db, data, customer_id=customer.id if customer else None)
     if not created:
         response.status_code = 200
-    return EnquiryCreated(id=e.id, reference=e.reference, whatsapp_url=url)
+    linked = customer is not None and e.customer_id == customer.id
+    return EnquiryCreated(id=e.id, reference=e.reference, whatsapp_url=url, linked_to_account=linked)
 
 
 @router.post("/newsletter", response_model=Message, status_code=201)

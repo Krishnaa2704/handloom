@@ -202,6 +202,7 @@ def enquiry_out(e: Enquiry) -> EnquiryOut:
         status=e.status,
         staff_notes=e.staff_notes,
         handled_by=user_ref(e.handled_by),
+        customer_id=e.customer_id,
         items=[
             EnquiryItemOut(
                 product_id=i.product_id,
