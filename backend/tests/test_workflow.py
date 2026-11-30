@@ -48,7 +48,8 @@ def test_full_review_and_publish_flow(client, world):
     assert client.get("/products").json()["total"] == 1
 
     assert client.post(f"/admin/products/{p['id']}/unpublish", headers=ADMIN).json()["status"] == "approved"
-    assert client.get(f"/products/{p['slug']}").status_code == 404
+    gone = client.get(f"/products/{p['slug']}")  # was public once: 410, with no product data
+    assert gone.status_code == 410 and p["name"] not in gone.text
 
     history = client.get(f"/admin/products/{p['id']}", headers=ADMIN).json()["reviews"]
     assert [h["action"] for h in history][:4] == ["unpublished", "published", "approved", "review_started"]

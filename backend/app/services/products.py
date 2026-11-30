@@ -340,6 +340,9 @@ def get_public_product(db: Session, slug_or_id: str) -> Product:
         cond = or_(cond, Product.id == int(slug_or_id))
     p = db.scalar(select(Product).where(cond, Product.status == S.PUBLISHED.value))
     if p is None:
+        # Once public, now unpublished or archived: "gone" (410), without any product data.
+        if db.scalar(select(Product.id).where(cond, Product.published_at.is_not(None))) is not None:
+            raise AppError(410, "no_longer_available", "This saree is no longer available")
         raise not_found("Saree")
     return p
 

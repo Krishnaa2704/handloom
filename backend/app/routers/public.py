@@ -16,10 +16,13 @@ from ..database import get_db
 from ..models import Product, ProductImage
 from ..schemas.catalog import CategoryWithCount, ColorOut, Facets, MaterialOut
 from ..schemas.common import Message, Page
-from ..schemas.engagement import EnquiryCreate, EnquiryCreated, NewsletterIn, SiteInfo
+from ..schemas.engagement import EnquiryCreate, EnquiryCreated, NewsletterIn
+from ..schemas.site import PublicSiteInfo
 from ..schemas.product import ProductCard, ProductDetail, SearchSuggestion
 from ..services import catalog as catalog_svc
 from ..services import enquiries as enquiry_svc
+from ..services import homepage as homepage_svc
+from ..services import site_settings as site_svc
 from ..services import products as product_svc
 from ..services.serializers import product_card, product_detail, public_images
 
@@ -134,11 +137,10 @@ def colors(db: Session = Depends(get_db)):
     return catalog_svc.list_items(db, "colors", include_inactive=False)
 
 
-@router.get("/site", response_model=SiteInfo)
-def site_info():
-    s = get_settings()
-    return SiteInfo(whatsapp_number=s.whatsapp_number, store_email=s.store_email,
-                    store_phone=s.store_phone, store_address=s.store_address)
+@router.get("/site", response_model=PublicSiteInfo)
+def site_info(db: Session = Depends(get_db)):
+    """Business details from the admin-edited settings (environment defaults until first edit)."""
+    return site_svc.public_site_info(db)
 
 
 @router.post("/enquiries", response_model=EnquiryCreated, status_code=201)
@@ -167,10 +169,17 @@ def media(key: str, exp: int | None = None, sig: str | None = None, db: Session 
     storage = get_storage()
     path = storage.path_for(key)  # validates the key format
     img = db.scalar(select(ProductImage).where(or_(ProductImage.storage_key == key, ProductImage.thumb_key == key)))
-    if img is None or not path.exists():
+    if img is not None:
+        product = db.get(Product, img.product_id)
+        is_public = img.status == ImageStatus.APPROVED and product is not None and product.status == S.PUBLISHED
+    else:
+        # Homepage banner / Instagram images: public only while live.
+        cms_public = homepage_svc.media_visibility(db, key)
+        if cms_public is None:
+            raise not_found("File")
+        is_public = cms_public
+    if not path.exists():
         raise not_found("File")
-    product = db.get(Product, img.product_id)
-    is_public = img.status == ImageStatus.APPROVED and product is not None and product.status == S.PUBLISHED
     if is_public:
         cache = "public, max-age=86400"
     elif verify_signature(key, exp, sig):

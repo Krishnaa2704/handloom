@@ -17,3 +17,9 @@ def test_seed_loads_into_current_schema(db):
                                                              .having(func.count(ProductImage.id) >= 2)))
     )
     assert missing == 0
+    # Website defaults: every homepage section, a sample announcement.
+    from app.models import HomepageSection, SiteSettings
+    assert db.scalar(select(func.count(HomepageSection.id))) == 13
+    assert db.scalar(select(SiteSettings.announcement_text))
+    seed(db, do_reset=False)  # idempotent on an existing catalogue
+    assert db.scalar(select(func.count(HomepageSection.id))) == 13

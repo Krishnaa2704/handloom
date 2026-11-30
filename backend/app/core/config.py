@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     ai_max_attempts: int = 3
 
     # --- Public site ---
+    # Defaults for the business settings row, used once on first read; after
+    # that admins edit them in the console (Settings).
+    store_name: str = "Handlooms"
+    store_hours: str | None = None
     whatsapp_number: str = "919000000000"
     store_email: str = "hello@handlooms.local"
     store_phone: str = "+91 90000 00000"
