@@ -8,20 +8,33 @@ import { useAuth } from "@/lib/auth";
 
 import { Button, Spinner } from "./ui";
 
-const ADMIN_NAV = [
-  ["/admin", "Overview"],
-  ["/admin/reviews", "Review queue"],
-  ["/admin/products", "Products"],
-  ["/admin/ai", "AI previews"],
-  ["/admin/enquiries", "Enquiries"],
-  ["/admin/customers", "Customers"],
-  ["/admin/catalog", "Weaves, fabrics, colours"],
-  ["/admin/users", "Staff"],
-  ["/admin/activity", "Activity log"],
+type NavGroup = [string | null, [string, string][]];
+
+const ADMIN_NAV: NavGroup[] = [
+  [null, [["/admin", "Overview"], ["/admin/reviews", "Review queue"], ["/admin/enquiries", "Enquiries"]]],
+  ["Catalogue", [
+    ["/admin/products", "Products"],
+    ["/admin/ai", "AI previews"],
+    ["/admin/catalog", "Weaves, fabrics, colours"],
+  ]],
+  ["Stock", [
+    ["/admin/stock", "Stock overview"],
+    ["/admin/stock/record", "Record movement"],
+    ["/admin/stock/movements", "Movements"],
+    ["/admin/stock/transfers", "Transfers"],
+    ["/admin/stock/counts", "Opening counts"],
+    ["/admin/stock/import", "CSV import"],
+    ["/admin/stock/locations", "Locations"],
+  ]],
+  ["Website", [["/admin/settings", "Settings"], ["/admin/homepage", "Homepage"]]],
+  ["People", [["/admin/customers", "Customers"], ["/admin/users", "Staff"], ["/admin/activity", "Activity log"]]],
 ];
-const WORKER_NAV = [
-  ["/admin/submissions", "My submissions"],
-  ["/admin/submissions/new", "New submission"],
+const WORKER_NAV: NavGroup[] = [
+  ["My work", [
+    ["/admin/my-stock", "Stock"],
+    ["/admin/submissions", "My submissions"],
+    ["/admin/submissions/new", "New submission"],
+  ]],
 ];
 
 const OPEN_PAGES = ["/admin/login", "/admin/mfa"];
@@ -65,29 +78,35 @@ export function Shell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const nav = [...(me?.is_admin ? ADMIN_NAV : []), ...(me?.is_worker ? WORKER_NAV : [])];
+  const groups = [...(me?.is_admin ? ADMIN_NAV : []), ...(me?.is_worker ? WORKER_NAV : [])];
+  const nav = groups.flatMap(([, links]) => links);
   const active = (href: string) => (href === "/admin" ? pathname === "/admin" : pathname === href || (pathname.startsWith(href + "/") && !nav.some(([h]) => h !== href && h.startsWith(href) && pathname.startsWith(h))));
 
   return (
     <div className="min-h-screen bg-mist lg:grid lg:grid-cols-[240px_1fr]">
-      <aside className="bg-ink text-white lg:sticky lg:top-0 lg:h-screen">
+      <aside className="bg-ink text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">
         <div className="flex items-center justify-between px-5 py-4 lg:block">
           <Link href="/admin" className="display text-2xl">Handlooms</Link>
           <p className="text-sm text-white/60 lg:mt-0.5">Staff console</p>
         </div>
-        <nav className="scrollbar-none flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:overflow-visible" aria-label="Console">
-          {nav.map(([href, label]) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={active(href) ? "page" : undefined}
-              className={`whitespace-nowrap rounded-md px-3 py-2 text-[0.95rem] ${active(href) ? "bg-white/15 font-semibold text-white" : "text-white/75 hover:bg-white/10"}`}
-            >
-              {label}
-            </Link>
+        <nav className="scrollbar-none flex gap-1 overflow-x-auto px-3 pb-3 lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-y-auto" aria-label="Console">
+          {groups.map(([heading, links], g) => (
+            <div key={heading ?? g} className="flex gap-1 lg:mt-3 lg:flex-col lg:first:mt-0">
+              {heading && <p className="hidden px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-white/45 lg:block">{heading}</p>}
+              {links.map(([href, label]) => (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active(href) ? "page" : undefined}
+                  className={`whitespace-nowrap rounded-md px-3 py-2 text-[0.95rem] ${active(href) ? "bg-white/15 font-semibold text-white" : "text-white/75 hover:bg-white/10"}`}
+                >
+                  {label}
+                </Link>
+              ))}
+            </div>
           ))}
         </nav>
-        <div className="hidden border-t border-white/15 px-5 py-4 text-sm lg:absolute lg:bottom-0 lg:block lg:w-full">
+        <div className="hidden border-t border-white/15 px-5 py-4 text-sm lg:block">
           <p className="font-semibold">{me?.full_name}</p>
           <p className="text-white/60">{me?.roles.join(", ")}{me?.mfa_passed ? ", two-step on" : ""}</p>
           <div className="mt-2 flex gap-3">
