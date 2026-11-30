@@ -1,5 +1,8 @@
 # Overnight plan: end-to-end customer, worker and admin application
 
+> **Status (30 Nov 2026):** all five workstreams merged into PR #1 with their core scope done and tested.
+> Remaining items are listed under "Next tasks" in `docs/DEVELOPMENT_TRACKER.md`.
+
 **Date:** 29–30 November 2026 · **Integration branch:** `claude/nifty-galileo-y2qtx1` (PR #1)
 **Out of scope tonight:** AI/LLM integrations (owner will add free APIs later), final visual redesign (owner will redo the UI once real photographs exist), real cloud provisioning (needs owner accounts and budget).
 **Photos:** recoloured placeholder model photos remain the reference images until real photographs are uploaded.

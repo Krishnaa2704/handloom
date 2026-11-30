@@ -6,34 +6,57 @@ Every agent updates this file after each completed module. Newest entries go at 
 
 | Agent | Branch | Area / files | Started |
 |---|---|---|---|
-| (none) | | Overnight run paused 2026-11-29 21:05 UTC; see `docs/paused-work/README.md` | |
+| (none) | | All five workstreams merged into `claude/nifty-galileo-y2qtx1` (PR #1) on 2026-11-30 | |
 
 ## Phase status
 
 | Phase | Status |
 |---|---|
 | 1. Audit and V0.1 reconciliation | Done |
-| 2. Database foundation | Not started |
-| 3. Customer catalogue and freshness | V0.1 done; fabric/occasion pages, policies, SEO pending |
-| 4. Worker/admin publishing | Existing, verified by tests |
-| 5. Wholesale, customer auth, basket | Enquiries, wholesale and basket done; customer accounts pending |
-| 6. Inventory and warehouses | Not started |
-| 7. Homepage CMS and Instagram | Not started |
-| 8. Premium UI redesign | Not started |
-| 9. AI photography | Existing mock and adapter; cost tracking missing |
-| 10. WhatsApp and MCP | Not started |
-| 11. Security, performance, tests | Not started |
-| 12. Production infrastructure | Not started (blocked on owner decisions) |
+| 2. Database foundation | Done for current scope (migrations 0001–0007, chained; round trips tested) |
+| 3. Customer catalogue and freshness | Done: freshness feeds, fabric/occasion pages, policies; SEO partial (see Next tasks) |
+| 4. Worker/admin publishing | Done: mobile worker portal (uploads, autosave, conflicts, tabs); not browser-tested |
+| 5. Wholesale, customer auth, basket | Done: enquiries, wholesale, basket, optional customer accounts; not browser-tested |
+| 6. Inventory and warehouses | Backend done (ledger, transfers, counts, CSV import, availability); admin/worker stock screens pending |
+| 7. Homepage CMS and Instagram | Backend + homepage rendering done; admin screens pending |
+| 8. Premium UI redesign | Deferred: owner will redesign once real photographs exist |
+| 9. AI photography | Existing mock and adapter; `AI_PROVIDER=disabled` for production; integrations deferred by owner |
+| 10. WhatsApp and MCP | Deferred by owner |
+| 11. Security, performance, tests | Production checks, request IDs, JSON logs, CSP, rate-limit interface done; Playwright suite pending |
+| 12. Production infrastructure | Storage interface + Cloud Storage adapter done; CI, container hardening, cloud setup pending |
 | 13. Documentation and handover | Ongoing |
 
-## Next task
+## Next tasks (in priority order)
 
-**Phase 5 remainder – optional customer accounts.** Add a `customer` role and `customer_profiles`
-(backend currently returns 403 `not_staff` for any non-staff Firebase token), synced wishlist
-(`GET/PUT /me/wishlist`) and own enquiry history. Never link guest enquiries by unverified phone/email.
-Then Phase 6 (inventory locations, movements, transfers).
+1. **Admin screens** for stock (Stock, Movements, Transfers, Import, Locations), worker stock page, admin Settings and Homepage
+   pages, plus `Shell.tsx` navigation. All actions already work through the API (`/admin/inventory/*`,
+   `/worker/inventory/*`, `/admin/settings`, `/admin/homepage/*`).
+2. **SEO completion**: `app/sitemap.ts` from `GET /sitemap`, `app/robots.ts`, Product + BreadcrumbList JSON-LD and
+   Open Graph images on product pages, treat HTTP 410 as not found on the product page, canonical/noindex on `/sarees`.
+3. **CI and tests**: GitHub Actions (backend on PostgreSQL, migration round trip, frontend lint/typecheck/build),
+   Playwright smoke suite.
+4. **Container hardening and docs**: entrypoint migrates only with `RUN_MIGRATIONS=1`, never seeds in production;
+   deployment, backup/restore, security review, architecture and API docs.
+5. **Browser verification with the Firebase emulator** of customer sign-in, worker uploads/autosave and admin flows.
+6. **Before launch**: replace placeholder sample photos; review policy texts (`frontend/src/content/policies.ts`,
+   then set `POLICIES_REVIEWED=true`); enable email/password sign-in in the production Firebase project.
 
 ## Log
+
+### 2026-11-30 · Claude (integrator) · All workstreams merged and verified
+
+- Resumed the five paused workstreams, then asked them to wrap up early to save credits. Each finished its core scope
+  with tests; screens and extras they did not reach are listed under "Next tasks" above.
+- Merged A (customers), D (settings/CMS/pages), C (worker portal), B (inventory), E (platform) into PR #1.
+  Migrations chained in merge order: 0003 → 0004_customers → 0006_cms_settings → 0007_upload_keys → 0005_inventory.
+- Integration work: banner/Instagram media rules moved onto the new storage interface; sold-out policy now reads the
+  admin-editable site setting (env fallback, tested); seeder adds Main Shop + Warehouse, assigns the demo worker and
+  loads sample opening counts through the stock ledger so every availability state appears (tested).
+- Verified: backend **247 passed**; frontend lint, typecheck and production build pass; migrations applied on the
+  existing development database; `/ready` reports current migrations; production build smoke-tested in Chromium on
+  13 pages at 1440 px and phone width: no script or CSP errors, no horizontal overflow, missing page returns 404.
+- Not verified: staff and customer sign-in flows in a browser (no Firebase emulator here); Docker.
+- Removed `docs/paused-work/` (its patches are now merged).
 
 ### 2026-11-30 · Claude agent E · Production readiness (partial, branch `ws/e-platform`)
 
