@@ -83,3 +83,43 @@ class EnquiryType(StrEnum):
 def values(enum_cls) -> str:
     """SQL literal list for CHECK constraints."""
     return ", ".join(f"'{m.value}'" for m in enum_cls)
+
+
+# ---------------- inventory ----------------
+class LocationKind(StrEnum):
+    SHOP = "shop"
+    WAREHOUSE = "warehouse"
+
+
+class MovementKind(StrEnum):
+    RECEIPT = "receipt"
+    SALE_RETAIL = "sale_retail"
+    SALE_BULK = "sale_bulk"
+    RETURN = "return"
+    DAMAGE = "damage"
+    ADJUSTMENT = "adjustment"
+    TRANSFER_OUT = "transfer_out"
+    TRANSFER_IN = "transfer_in"
+    OPENING_COUNT = "opening_count"
+
+
+class TransferStatus(StrEnum):
+    DRAFT = "draft"
+    DISPATCHED = "dispatched"
+    RECEIVED = "received"
+    CANCELLED = "cancelled"
+
+
+class AvailabilityState(StrEnum):
+    """What customers see. Derived from stock balances; never a count."""
+
+    AVAILABLE = "available"
+    LIMITED = "limited"
+    CONFIRM = "confirm"
+    SOLD_OUT = "sold_out"
+
+
+class SoldOutPolicy(StrEnum):
+    SHOW = "show"
+    DEMOTE = "demote"
+    HIDE = "hide"

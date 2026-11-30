@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     Table,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -139,6 +140,11 @@ class Product(TimestampMixin, Base):
     )
     created_by: Mapped[User | None] = relationship(foreign_keys=[created_by_id], lazy="joined")
     submitted_by: Mapped[User | None] = relationship(foreign_keys=[submitted_by_id], lazy="joined")
+    # Stock per location, used to derive the public availability state. Read-only here:
+    # balances change only through app/services/inventory.py.
+    inventory_balances: Mapped[list["InventoryBalance"]] = relationship(  # noqa: F821
+        viewonly=True, lazy="selectin"
+    )
 
 
 class ProductImage(Base):
@@ -180,6 +186,8 @@ class ProductVariant(TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint(f"availability IN ({values(Availability)})", name="ck_variants_availability"),
         CheckConstraint("price_override IS NULL OR price_override >= 0", name="ck_variants_price"),
+        # Lets stock tables require that a variant belongs to the row's product.
+        UniqueConstraint("id", "product_id", name="uq_product_variants_id_product"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
