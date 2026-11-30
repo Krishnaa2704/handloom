@@ -5,6 +5,10 @@ from enum import StrEnum
 class RoleName(StrEnum):
     ADMIN = "admin"
     WORKER = "worker"
+    # Self-registered shoppers. Stored in `customers`, never in `user_roles`, so
+    # signing up can't grant staff access. Customer routes use
+    # `app.core.customer_auth`; staff routes use `app.core.security`.
+    CUSTOMER = "customer"
 
 
 class ProductStatus(StrEnum):
@@ -78,6 +82,11 @@ class EnquiryStatus(StrEnum):
 class EnquiryType(StrEnum):
     RETAIL = "retail"
     WHOLESALE = "wholesale"
+
+
+class DeletionRequestStatus(StrEnum):
+    PENDING = "pending"
+    HANDLED = "handled"
 
 
 def values(enum_cls) -> str:

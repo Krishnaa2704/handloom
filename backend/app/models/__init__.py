@@ -2,6 +2,7 @@
 from .ai import AIGenerationJob, AIGenerationOutput
 from .audit import AuditLog
 from .catalog import Category, Color, Material, Tag
+from .customer import Customer, CustomerDeletionRequest, CustomerProfile, CustomerWishlistItem
 from .engagement import Enquiry, EnquiryItem, NewsletterSubscriber
 from .product import Product, ProductImage, ProductVariant, product_secondary_colors, product_tags
 from .user import Role, User, user_roles
@@ -13,6 +14,10 @@ __all__ = [
     "AuditLog",
     "Category",
     "Color",
+    "Customer",
+    "CustomerDeletionRequest",
+    "CustomerProfile",
+    "CustomerWishlistItem",
     "Enquiry",
     "EnquiryItem",
     "Material",
