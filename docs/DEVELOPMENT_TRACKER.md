@@ -6,42 +6,51 @@ Every agent updates this file after each completed module. Newest entries go at 
 
 | Agent | Branch | Area / files | Started |
 |---|---|---|---|
-| (none) | | All five workstreams merged into `claude/nifty-galileo-y2qtx1` (PR #1) on 2026-11-30 | |
+| (none) | | Live-readiness packages F, G, H, I merged into PR #1 on 2026-11-30 | |
 
 ## Phase status
 
 | Phase | Status |
 |---|---|
 | 1. Audit and V0.1 reconciliation | Done |
-| 2. Database foundation | Done for current scope (migrations 0001–0007, chained; round trips tested) |
-| 3. Customer catalogue and freshness | Done: freshness feeds, fabric/occasion pages, policies; SEO partial (see Next tasks) |
-| 4. Worker/admin publishing | Done: mobile worker portal (uploads, autosave, conflicts, tabs); not browser-tested |
-| 5. Wholesale, customer auth, basket | Done: enquiries, wholesale, basket, optional customer accounts; not browser-tested |
-| 6. Inventory and warehouses | Backend done (ledger, transfers, counts, CSV import, availability); admin/worker stock screens pending |
-| 7. Homepage CMS and Instagram | Backend + homepage rendering done; admin screens pending |
+| 2. Database foundation | Done: migrations 0001–0008 chained, round trips and `alembic check` in CI |
+| 3. Customer catalogue and freshness | Done, incl. sitemap, robots, Product/Breadcrumb JSON-LD, real 404/410 |
+| 4. Worker/admin publishing | Done: mobile worker portal |
+| 5. Wholesale, customer auth, basket | Done |
+| 6. Inventory and warehouses | Done: backend + admin and worker stock screens (browser-tested with the auth emulator) |
+| 7. Homepage CMS and Instagram | Done: API + admin Settings and Homepage screens |
 | 8. Premium UI redesign | Deferred: owner will redesign once real photographs exist |
-| 9. AI photography | Existing mock and adapter; `AI_PROVIDER=disabled` for production; integrations deferred by owner |
+| 9. AI photography | Deferred by owner; `AI_PROVIDER=disabled` in production; private originals can be kept for later |
 | 10. WhatsApp and MCP | Deferred by owner |
-| 11. Security, performance, tests | Production checks, request IDs, JSON logs, CSP, rate-limit interface done; Playwright suite pending |
-| 12. Production infrastructure | Storage interface + Cloud Storage adapter done; CI, container hardening, cloud setup pending |
-| 13. Documentation and handover | Ongoing |
+| 11. Security, performance, tests | Done for pilot: production checks, CSP, request IDs, 300 backend tests, 14 frontend unit tests, 16 Playwright tests |
+| 12. Production infrastructure | Code ready: Cloudflare Workers build, Render blueprint, Neon, Cloudinary, CI; **accounts and go-live pending (owner)** |
+| 13. Documentation and handover | Deployment, backup/restore, live-readiness plan updated |
 
 ## Next tasks (in priority order)
 
-1. **Admin screens** for stock (Stock, Movements, Transfers, Import, Locations), worker stock page, admin Settings and Homepage
-   pages, plus `Shell.tsx` navigation. All actions already work through the API (`/admin/inventory/*`,
-   `/worker/inventory/*`, `/admin/settings`, `/admin/homepage/*`).
-2. **SEO completion**: `app/sitemap.ts` from `GET /sitemap`, `app/robots.ts`, Product + BreadcrumbList JSON-LD and
-   Open Graph images on product pages, treat HTTP 410 as not found on the product page, canonical/noindex on `/sarees`.
-3. **CI and tests**: GitHub Actions (backend on PostgreSQL, migration round trip, frontend lint/typecheck/build),
-   Playwright smoke suite.
-4. **Container hardening and docs**: entrypoint migrates only with `RUN_MIGRATIONS=1`, never seeds in production;
-   deployment, backup/restore, security review, architecture and API docs.
-5. **Browser verification with the Firebase emulator** of customer sign-in, worker uploads/autosave and admin flows.
-6. **Before launch**: replace placeholder sample photos; review policy texts (`frontend/src/content/policies.ts`,
-   then set `POLICIES_REVIEWED=true`); enable email/password sign-in in the production Firebase project.
+1. **Owner: create accounts and go live** following `docs/DEPLOYMENT_GUIDE.md` (Neon, Cloudinary, Firebase on the
+   Blaze plan with a budget alert for SMS two-step login, Render, Cloudflare). Never put secrets in GitHub.
+2. **Verify on the real services**: Cloudinary authenticated delivery on the free plan, Neon connection, Firebase SMS
+   two-step login, `TRUSTED_PROXY_HOPS`, Cloudflare Worker CPU limits (error 1102 means Workers Paid is needed).
+3. **Pilot** with 50–100 listings, the admin and 3–5 workers on real phones and slow networks; log every issue here.
+4. Replace placeholder sample photos; review policy texts (`frontend/src/content/policies.ts`, then
+   `POLICIES_REVIEWED=true`).
+5. Review the 14 npm audit warnings reported after the Next.js 16.4 upgrade.
+6. Later: premium UI redesign with real photos; AI photography and WhatsApp integrations (owner will choose providers).
 
 ## Log
+
+### 2026-11-30 · Claude (integrator) · Live-readiness packages merged
+
+- Merged I (sitemap/robots/JSON-LD, real 404/410, Playwright suite), F (WebP pipeline, Cloudinary, orphan cleanup,
+  Neon settings, backups), G (Cloudflare Workers build with Next.js 16.4.6, cold-start retry UX, Render blueprint, CI,
+  `create_admin`), H (staff stock, settings and homepage screens; worker stock page).
+- Integration: lockfile regenerated with both the Next.js upgrade and `@playwright/test`; WebP encoder effort made
+  configurable (`IMAGE_WEBP_METHOD`, default 4: ~4% larger files for noticeably less CPU on free hosting).
+- Owner decision: admin keeps SMS two-step login; Firebase on the Blaze plan with a budget alert.
+- Verified on the merged branch: backend **300 passed**; frontend unit tests 14 passed; lint, typecheck, `next build`
+  and the Cloudflare (OpenNext) build pass; **Playwright 16 passed** against a production build on a freshly seeded
+  database (migrations 0001–0008 applied to existing data).
 
 ### 2026-11-30 · Claude agent H · Staff screens for stock, settings and homepage (branch `ws/h-admin-ui`)
 

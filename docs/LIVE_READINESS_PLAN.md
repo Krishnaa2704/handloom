@@ -45,6 +45,11 @@ cached long; private images only via short-lived signed links for staff).
 | H | Admin and worker screens for stock, settings and homepage CMS (APIs already exist) | `frontend/src/app/admin/*`, `frontend/src/components/admin/*` |
 | I | SEO completion (sitemap, robots, Product JSON-LD, 410 handling) and Playwright smoke suite | `frontend/src/app/(shop)/*`, `frontend/e2e/` |
 
+## Owner decisions
+
+- 30 Nov 2026: admin keeps SMS two-step login. Firebase project on the Blaze (pay-as-you-go) plan with a budget alert;
+  expected SMS cost is small at pilot volume.
+
 ## Go-live checklist (owner)
 
 1. Create free accounts: Neon, Render, Cloudinary, Cloudflare, Firebase (project with Email/Password sign-in).
