@@ -19,10 +19,13 @@ export type ProductCard = {
   category: Category | null; material: Material | null; primary_color: Color | null;
   image: ImagePublic | null; hover_image: ImagePublic | null; has_ai_preview: boolean; published_at: string | null;
   media_published_at?: string | null;
+  /** Derived from stock; never a count. */
+  availability_state?: AvailabilityState;
 };
 
 export type Variant = {
   id: number; name: string; sku: string; color: Color | null; price: number; availability: Availability; image_id: number | null;
+  availability_state?: AvailabilityState;
 };
 
 export type ProductDetail = ProductCard & {
@@ -35,6 +38,7 @@ export type ProductDetail = ProductCard & {
 };
 
 export type Availability = "in_stock" | "made_to_order" | "out_of_stock";
+export type AvailabilityState = "available" | "limited" | "confirm" | "sold_out";
 
 export type FacetItem = { slug: string; name: string; count: number; hex?: string | null };
 export type Facets = {
