@@ -42,6 +42,7 @@ def staff_view(db: Session, p: Product, actor: CurrentUser) -> ProductStaff:
         reviews=[review_entry(r) for r in reviews],
         allowed_actions=workflow.allowed_actions(actor, p),
         can_edit=workflow.can_edit(actor, p),
+        completeness=workflow.completeness_issues(p),
     )
 
 

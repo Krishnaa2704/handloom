@@ -67,6 +67,7 @@ def image_staff(img: ProductImage) -> ImageStaff:
         original_filename=img.original_filename,
         uploaded_by_id=img.uploaded_by_id,
         created_at=img.created_at,
+        upload_key=img.upload_key,
     )
 
 
