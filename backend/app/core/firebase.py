@@ -1,8 +1,13 @@
 """Firebase Authentication: token verification and staff account management.
 
 Works against the local Firebase Auth emulator (no credentials needed) or a real
-Firebase project (set FIREBASE_CREDENTIALS_FILE and unset the emulator host).
+Firebase project: set FIREBASE_SERVICE_ACCOUNT_JSON (the JSON itself, raw or
+base64, e.g. a secret environment variable) or FIREBASE_CREDENTIALS_FILE, and
+unset the emulator host. Credential contents are never logged.
 """
+import base64
+import binascii
+import json
 import logging
 import os
 from dataclasses import dataclass
@@ -37,6 +42,44 @@ class InvalidToken(Exception):
 _app: firebase_admin.App | None = None
 
 
+def parse_service_account(value: str) -> dict:
+    """Service-account info from raw JSON or base64-encoded JSON.
+
+    Raises ValueError with a message that never includes the value itself.
+    """
+    text = value.strip()
+    if not text.startswith("{"):
+        try:
+            text = base64.b64decode(text, validate=False).decode("utf-8").strip()
+        except (binascii.Error, ValueError):
+            raise ValueError("is neither JSON nor base64-encoded JSON") from None
+    try:
+        info = json.loads(text)
+    except ValueError:
+        raise ValueError("is neither JSON nor base64-encoded JSON") from None
+    if not isinstance(info, dict) or info.get("type") != "service_account":
+        raise ValueError('must be a service-account key (with "type": "service_account")')
+    missing = [k for k in ("project_id", "private_key", "client_email") if not info.get(k)]
+    if missing:
+        raise ValueError("is missing " + ", ".join(missing))
+    return info
+
+
+def service_account_credential(settings) -> credentials.Base | None:
+    """The credential for a live project, or None (emulator / application default)."""
+    if settings.firebase_auth_emulator_host:
+        return None
+    if settings.firebase_service_account_json:
+        try:
+            info = parse_service_account(settings.firebase_service_account_json)
+        except ValueError as exc:
+            raise RuntimeError(f"FIREBASE_SERVICE_ACCOUNT_JSON {exc}") from None
+        return credentials.Certificate(info)
+    if settings.firebase_credentials_file:
+        return credentials.Certificate(settings.firebase_credentials_file)
+    return None
+
+
 def get_firebase_app() -> firebase_admin.App:
     global _app
     if _app is not None:
@@ -44,9 +87,7 @@ def get_firebase_app() -> firebase_admin.App:
     settings = get_settings()
     if settings.firebase_auth_emulator_host:
         os.environ["FIREBASE_AUTH_EMULATOR_HOST"] = settings.firebase_auth_emulator_host
-    cred = None
-    if settings.firebase_credentials_file and not settings.firebase_auth_emulator_host:
-        cred = credentials.Certificate(settings.firebase_credentials_file)
+    cred = service_account_credential(settings)
     _app = firebase_admin.initialize_app(
         credential=cred, options={"projectId": settings.firebase_project_id}, name="handlooms"
     )
