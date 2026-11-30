@@ -263,6 +263,42 @@ def _make_product(db, row, idx, creator, lookups, status, storage, now, image_st
     return p, imgs
 
 
+# Sample opening counts (shop, warehouse) cycling through every public availability state:
+# available, limited, not yet counted ("confirm"), sold out, available, warehouse only.
+SAMPLE_COUNTS = [(4, 10), (1, 0), None, (0, 0), (2, 6), (0, 3)]
+
+
+def seed_inventory(db, products, admin, worker) -> None:
+    """Main Shop and Warehouse, the demo worker assigned to the shop, and opening counts.
+
+    Uses the same transactional ledger as real stock operations (opening_count movements),
+    so sample stock follows every inventory rule. Counts are illustrative only.
+    """
+    from .models import Location, WorkerLocation
+    from .services.inventory import Line, apply_lines, resolve_sku
+
+    if db.scalar(select(func.count(Location.id))):
+        return
+    shop = Location(code="SHOP", name="Main Shop", kind="shop")
+    warehouse = Location(code="WH", name="Warehouse", kind="warehouse")
+    db.add_all([shop, warehouse])
+    db.flush()
+    db.add(WorkerLocation(user_id=worker.id, location_id=shop.id, is_current=True, assigned_by_id=admin.id))
+    lines = []
+    for idx, p in enumerate(products):
+        counts = SAMPLE_COUNTS[idx % len(SAMPLE_COUNTS)]
+        if counts is None:
+            continue
+        skus = [v.sku for v in p.variants] or [p.sku]
+        for sku in skus:
+            item = resolve_sku(db, sku)
+            for loc, qty in zip((shop, warehouse), counts):
+                lines.append(Line(location_id=loc.id, item=item, kind="opening_count", set_to=qty,
+                                  reason="Sample opening count", reference="SEED"))
+    apply_lines(db, lines, admin.id)
+    db.commit()
+
+
 def seed_site_content(db) -> None:
     """Website defaults (idempotent): settings row, homepage sections in the current order,
     a sample announcement. No testimonials or other invented content."""
@@ -416,6 +452,7 @@ def seed(db, do_reset: bool) -> None:
     db.add(AuditLog(actor_id=admin.id, action="seed.load", entity_type="system", details={"products": len(P) + len(worker_rows)}))
     db.commit()
     seed_site_content(db)
+    seed_inventory(db, [p for p, _ in published], admin, worker)
     log.info("Seeded %d published sarees, %d worker submissions, 3 AI jobs, 4 enquiries", len(P), len(worker_rows))
     _try_firebase_logins()
 

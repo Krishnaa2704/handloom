@@ -23,3 +23,9 @@ def test_seed_loads_into_current_schema(db):
     assert db.scalar(select(SiteSettings.announcement_text))
     seed(db, do_reset=False)  # idempotent on an existing catalogue
     assert db.scalar(select(func.count(HomepageSection.id))) == 13
+
+
+def test_seed_loads_sample_stock_in_every_state(db, client):
+    seed(db, do_reset=False)
+    states = {i["availability_state"] for i in client.get("/products?page_size=60").json()["items"]}
+    assert {"available", "limited", "confirm", "sold_out"} <= states

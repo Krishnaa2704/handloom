@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { connection } from "next/server";
 
 import { SITE_URL } from "@/lib/seo";
 
@@ -31,7 +32,9 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#2a0b0e" };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // Render every page per request so Next.js can add the CSP nonce (src/proxy.ts) to its scripts.
+  await connection();
   return (
     <html lang="en-IN" className={`${rozha.variable} ${mukta.variable}`}>
       <body>{children}</body>
