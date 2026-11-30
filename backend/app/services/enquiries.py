@@ -6,10 +6,9 @@ from urllib.parse import quote
 from fastapi import Request
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from ..core import audit
-from ..core.config import get_settings
 from ..core.enums import EnquiryChannel, EnquiryStatus, EnquiryType, ProductStatus as S
 from ..core.errors import AppError, not_found
 from ..core.security import CurrentUser
@@ -48,7 +47,10 @@ def whatsapp_url(e: Enquiry) -> str:
     if e.message:
         text += f"\n\n{e.message}"
     text += f"\n\nReference: {e.reference}"
-    return f"https://wa.me/{get_settings().whatsapp_number}?text={quote(text)}"
+    from .site_settings import whatsapp_contact
+
+    number, _ = whatsapp_contact(object_session(e))
+    return f"https://wa.me/{number}?text={quote(text)}"
 
 
 def create_enquiry(db: Session, data: EnquiryCreate, customer_id: int | None = None) -> tuple[Enquiry, str | None, bool]:

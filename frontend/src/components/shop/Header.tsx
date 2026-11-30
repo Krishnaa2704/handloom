@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { useCustomer } from "@/lib/customer-auth";
 import type { Category, Material } from "@/lib/types";
+import { slugify } from "@/lib/cms";
 import { useWishlist } from "@/lib/wishlist";
 
 import { SearchBox } from "./SearchBox";
@@ -14,7 +15,13 @@ import { Heart } from "./WishlistButton";
 
 const OCCASIONS = ["Wedding", "Festive", "Office & day events", "Daily wear", "Evening"];
 
-export function Header({ categories, materials }: { categories: Category[]; materials: Material[] }) {
+export function Header({
+  categories, materials, occasions, announcement, storeName = "Handlooms",
+}: {
+  categories: Category[]; materials: Material[]; occasions?: { slug: string; name: string }[];
+  announcement?: string | null; storeName?: string;
+}) {
+  const occasionLinks = occasions?.length ? occasions : OCCASIONS.map((o) => ({ slug: slugify(o), name: o }));
   const pathname = usePathname();
   const { items } = useWishlist();
   const customer = useCustomer();
@@ -47,7 +54,9 @@ export function Header({ categories, materials }: { categories: Category[]; mate
       className={`${pathname === "/" ? "fixed inset-x-0" : "sticky"} top-0 z-40 text-white transition-colors duration-300 ${overlay ? "bg-transparent" : "bg-ink shadow-md"}`}
       key={pathname}
     >
-      {!overlay && pathname !== "/" && (
+      {announcement ? (
+        <p className="bg-rani-dark px-4 py-1.5 text-center text-sm text-white/90">{announcement}</p>
+      ) : !overlay && pathname !== "/" && (
         <p className="bg-rani-dark px-4 py-1.5 text-center text-sm text-white/90">
           Have a question about a saree? Ask us on WhatsApp before you decide.
         </p>
@@ -66,7 +75,7 @@ export function Header({ categories, materials }: { categories: Category[]; mate
           className="display rounded-md bg-ink/85 px-3 py-1.5 text-[1.7rem] leading-none text-zari-light ring-1 ring-zari/50"
           onClick={closeAll}
         >
-          Handlooms
+          {storeName}
         </Link>
         <nav
           className={`hidden items-center gap-6 lg:flex ${overlay ? "rounded-full bg-ink/45 px-6 py-1 ring-1 ring-zari/40 backdrop-blur-md" : ""}`}
@@ -95,15 +104,15 @@ export function Header({ categories, materials }: { categories: Category[]; mate
                   <p className="mb-2 text-sm font-semibold text-muted">By fabric</p>
                   <ul className="space-y-1.5">
                     {materials.map((m) => (
-                      <li key={m.id}><Link onClick={closeAll} className="hover:text-rani" href={`/sarees?material=${m.slug}`}>{m.name}</Link></li>
+                      <li key={m.id}><Link onClick={closeAll} className="hover:text-rani" href={`/fabrics/${m.slug}`}>{m.name}</Link></li>
                     ))}
                   </ul>
                 </div>
                 <div>
                   <p className="mb-2 text-sm font-semibold text-muted">By occasion</p>
                   <ul className="space-y-1.5">
-                    {OCCASIONS.map((o) => (
-                      <li key={o}><Link onClick={closeAll} className="hover:text-rani" href={`/sarees?occasion=${encodeURIComponent(o)}`}>{o}</Link></li>
+                    {occasionLinks.map((o) => (
+                      <li key={o.slug}><Link onClick={closeAll} className="hover:text-rani" href={`/occasions/${o.slug}`}>{o.name}</Link></li>
                     ))}
                   </ul>
                   <Link onClick={closeAll} href="/sarees" className="mt-5 inline-block font-medium text-rani underline underline-offset-4">All sarees</Link>

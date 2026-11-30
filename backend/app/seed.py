@@ -263,10 +263,26 @@ def _make_product(db, row, idx, creator, lookups, status, storage, now, image_st
     return p, imgs
 
 
+def seed_site_content(db) -> None:
+    """Website defaults (idempotent): settings row, homepage sections in the current order,
+    a sample announcement. No testimonials or other invented content."""
+    from .models import HomepageSection
+    from .schemas.site import SECTION_KEYS
+    from .services.site_settings import get_site_settings
+
+    row = get_site_settings(db)
+    if row.announcement_text is None:
+        row.announcement_text = "New sarees are added every week. Ask us on WhatsApp to confirm availability."
+    if db.scalar(select(func.count(HomepageSection.id))) == 0:
+        db.add_all(HomepageSection(key=k, position=i, is_visible=True) for i, k in enumerate(SECTION_KEYS))
+    db.commit()
+
+
 def seed(db, do_reset: bool) -> None:
     if do_reset:
         reset(db)
     elif db.scalar(select(func.count(Product.id))):
+        seed_site_content(db)
         log.info("Catalogue already has products. Use --reset to reload sample data.")
         return
     s = get_settings()
@@ -399,6 +415,7 @@ def seed(db, do_reset: bool) -> None:
     db.add_all([e1, e2, e3, e4, NewsletterSubscriber(email="subscriber@example.com")])
     db.add(AuditLog(actor_id=admin.id, action="seed.load", entity_type="system", details={"products": len(P) + len(worker_rows)}))
     db.commit()
+    seed_site_content(db)
     log.info("Seeded %d published sarees, %d worker submissions, 3 AI jobs, 4 enquiries", len(P), len(worker_rows))
     _try_firebase_logins()
 

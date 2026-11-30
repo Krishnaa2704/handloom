@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 
+import { SITE_URL } from "@/lib/seo";
+
 import "./globals.css";
 
 const rozha = localFont({
@@ -21,6 +23,7 @@ const mukta = localFont({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: { default: "Handlooms | Handwoven sarees from India's weaving towns", template: "%s | Handlooms" },
   description:
     "Kanjivaram, Banarasi, Pochampally ikat, Jamdani and more. Every saree is checked before it is listed; enquire by form or WhatsApp.",
