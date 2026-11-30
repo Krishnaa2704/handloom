@@ -42,7 +42,12 @@ export type Facets = {
   price_min: number; price_max: number;
 };
 export type Suggestion = { name: string; slug: string; price: number; thumb_url: string | null; category: string | null };
-export type SiteInfo = { whatsapp_number: string; store_email: string; store_phone: string; store_address: string };
+export type SiteInfo = {
+  whatsapp_number: string; store_email: string; store_phone: string; store_address: string;
+  // Admin-edited business settings ("" / null when not set).
+  store_name?: string; opening_hours?: string | null; instagram_url?: string | null;
+  facebook_url?: string | null; youtube_url?: string | null; announcement_text?: string | null;
+};
 
 // ---------- staff ----------
 export type Me = {
