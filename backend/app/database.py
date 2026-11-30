@@ -23,6 +23,8 @@ engine = create_engine(
     pool_pre_ping=True,
     pool_timeout=10,
     connect_args=_connect_args(),
+    # Deployed: keep bound values (customer details) out of error messages and logs.
+    hide_parameters=settings.is_deployed,
     future=True,
 )
 

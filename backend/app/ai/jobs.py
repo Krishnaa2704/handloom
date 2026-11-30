@@ -79,6 +79,8 @@ def get_job(db: Session, job_id: int) -> AIGenerationJob:
 
 def create_job(db: Session, data: AIJobCreate, actor: CurrentUser, request: Request) -> AIGenerationJob:
     settings = get_settings()
+    if settings.ai_provider == "disabled":
+        raise AppError(503, "ai_disabled", "AI previews are turned off on this server")
     p = db.get(Product, data.product_id)
     if p is None:
         raise not_found("Product")
