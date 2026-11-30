@@ -34,16 +34,30 @@ export type RequestOptions = {
   headers?: Record<string, string>;
 };
 
-// A hung backend must not hang page renders: server renders give up quickly and
-// show an error state; photo uploads from phones get much longer.
-const SERVER_TIMEOUT_MS = 8_000;
+// A hung backend must not hang page renders forever, but the production API sleeps
+// when idle (free hosting) and its first request can take 30-60 s, so server
+// renders wait longer there. API_SERVER_TIMEOUT_MS overrides the server value.
+const DEFAULT_SERVER_TIMEOUT_MS = process.env.NODE_ENV === "production" ? 25_000 : 8_000;
 const BROWSER_TIMEOUT_MS = 20_000;
 const UPLOAD_TIMEOUT_MS = 120_000;
+
+/** Server-render timeout: API_SERVER_TIMEOUT_MS when it is a positive number, else the default. */
+export function serverTimeoutMs(env: string | undefined = process.env.API_SERVER_TIMEOUT_MS): number {
+  const value = Number(env);
+  return Number.isFinite(value) && value > 0 ? value : DEFAULT_SERVER_TIMEOUT_MS;
+}
 
 function timeoutFor(opts: RequestOptions): number {
   if (opts.timeoutMs) return opts.timeoutMs;
   if (opts.form) return UPLOAD_TIMEOUT_MS;
-  return typeof window === "undefined" ? SERVER_TIMEOUT_MS : BROWSER_TIMEOUT_MS;
+  return typeof window === "undefined" ? serverTimeoutMs() : BROWSER_TIMEOUT_MS;
+}
+
+const GATEWAY_ERRORS = new Set([502, 503, 504]);
+
+/** GET without a body is safe to repeat; anything that writes is never retried automatically. */
+function retryable(opts: RequestOptions, body: BodyInit | undefined): boolean {
+  return (opts.method ?? "GET").toUpperCase() === "GET" && body === undefined;
 }
 
 export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T> {
@@ -55,23 +69,26 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(opts.body);
   }
-  const timeout = AbortSignal.timeout(timeoutFor(opts));
-  const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
-  let res: Response;
-  try {
-    res = await fetch(`${base()}${path}`, {
-      method: opts.method ?? (body ? "POST" : "GET"),
-      headers,
-      body,
-      cache: "no-store",
-      signal,
-    });
-  } catch (err) {
-    if (timeout.aborted && !opts.signal?.aborted) {
-      throw new ApiError(0, "timeout", "The Handlooms server is taking too long to respond. Please try again.");
+  const method = opts.method ?? (body ? "POST" : "GET");
+  // A sleeping or restarting backend often fails the first connection: retry a GET once.
+  const attempts = retryable(opts, body) ? 2 : 1;
+  let res: Response | undefined;
+  for (let attempt = 1; !res; attempt++) {
+    const timeout = AbortSignal.timeout(timeoutFor(opts));
+    const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
+    try {
+      res = await fetch(`${base()}${path}`, { method, headers, body, cache: "no-store", signal });
+      // Gateway errors while the host starts the service: worth one more try.
+      if (attempt < attempts && GATEWAY_ERRORS.has(res.status)) res = undefined;
+    } catch (err) {
+      if (opts.signal?.aborted) throw err;
+      const timedOut = timeout.aborted;
+      if (!timedOut && (err as Error).name === "AbortError") throw err;
+      if (attempt < attempts) continue;
+      throw timedOut
+        ? new ApiError(0, "timeout", "The Handlooms server is taking too long to respond. Please try again.")
+        : new ApiError(0, "network_error", "Can't reach the Handlooms server right now. Please try again.");
     }
-    if ((err as Error).name === "AbortError") throw err;
-    throw new ApiError(0, "network_error", "Can't reach the Handlooms server. Check that the backend is running.");
   }
   if (res.status === 204) return undefined as T;
   const text = await res.text();

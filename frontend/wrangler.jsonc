@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Cloudflare Worker that serves the Next.js storefront and staff console
+  // (built with `npm run cf:build`, see docs/DEPLOYMENT_GUIDE.md).
+  "name": "handlooms-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "observability": {
+    "enabled": true
+  },
+  // Runtime variables for server code. Replace the example URLs with yours.
+  // The /api rewrite target (BACKEND_INTERNAL_URL) and NEXT_PUBLIC_* values are
+  // baked in at build time too: export the same values before `npm run cf:deploy`
+  // (docs/DEPLOYMENT_GUIDE.md). Nothing here is secret; never add secrets here.
+  "vars": {
+    // Render API base URL (server renders call it directly).
+    "BACKEND_INTERNAL_URL": "https://handlooms-api.onrender.com",
+    // Public site origin for canonical URLs and the sitemap.
+    "SITE_URL": "https://handlooms-web.example.workers.dev",
+    // Server-render API timeout; long enough for a sleeping free API to wake up.
+    "API_SERVER_TIMEOUT_MS": "25000",
+    // Product photos are redirected to the Cloudinary CDN.
+    "CSP_EXTRA_IMG_SRC": "https://res.cloudinary.com"
+  }
+}

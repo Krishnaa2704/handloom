@@ -43,6 +43,32 @@ Every agent updates this file after each completed module. Newest entries go at 
 
 ## Log
 
+### 2026-11-30 · Claude agent G · Free-tier deployment (branch `ws/g-deploy`)
+
+- **Cloudflare Workers:** `next`/`eslint-config-next` 16.3.5 → **16.4.6**; added `@opennextjs/cloudflare` 1.20.19 and
+  `wrangler` 4.169.1, `frontend/open-next.config.ts` (no incremental cache: every page is dynamic),
+  `frontend/wrangler.jsonc` (`handlooms-web`, `nodejs_compat`, assets, observability, runtime vars), scripts
+  `cf:build`, `cf:preview`, `cf:deploy` (guarded by `scripts/check-deploy-env.mjs`). The Node.js `src/proxy.ts` works
+  under OpenNext (flagged experimental); verified with `wrangler dev` against a local API: home, `/sarees` and a
+  product page render, CSP nonce header present, hydration without console/CSP errors, images via the `/api` rewrite.
+  Worker bundle 1.41 MiB gzip (free limit 3 MiB).
+- **Cold starts:** `API_SERVER_TIMEOUT_MS` (25 s production / 8 s dev), one retry for GETs on network error, timeout or
+  502/503/504; `app/error.tsx` polls `/api/health`, shows "The shop is waking up, retrying…" and retries itself
+  (verified in Chromium: API stopped → waking state → API started → page loaded without refresh).
+  `.github/workflows/keep-warm.yml` (off unless repo variable `KEEP_WARM_URL` is set).
+- **Render:** `render.yaml` (free, config check → `alembic upgrade head` → uvicorn, `/health`, secrets `sync: false`).
+  `backend/docker-entrypoint.sh` runs the config check, migrates only with `RUN_MIGRATIONS=1` (set in
+  `docker-compose.yml`), never seeds in production/staging, honours `PORT`.
+- **CI:** `.github/workflows/ci.yml` (backend tests on Postgres 16, migration round trip + `alembic check`; frontend
+  lint, unit tests, typegen, tsc, `next build`, OpenNext build).
+- **First admin:** `python -m app.create_admin --email --name` (Firebase lookup by email, idempotent, audited, no passwords).
+- **Docs:** `docs/DEPLOYMENT_GUIDE.md`, linked from README §10.
+- Tests: backend **264 passed** (new: `test_create_admin.py`, `test_entrypoint.py`, `test_deploy_config.py`); frontend
+  `npm test` 14 passed (new Node test runner, `frontend/tests/`); lint, typecheck, `next build`, OpenNext build pass.
+- Blockers / owner actions: deploy needs workstream F merged (`STORAGE_BACKEND=cloudinary`,
+  `FIREBASE_SERVICE_ACCOUNT_JSON`); admin SMS MFA needs Firebase Blaze; `TRUSTED_PROXY_HOPS=2` unverified without a
+  live deploy; Workers free CPU limit (10 ms) not measurable locally.
+
 ### 2026-11-30 · Claude agent F · Images, Cloudinary, managed Postgres, backups (branch `ws/f-images`)
 
 - Image pipeline: uploads are EXIF-oriented, converted to sRGB (ICC), flattened, stripped of metadata and stored as

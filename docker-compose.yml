@@ -57,6 +57,7 @@ services:
       MEDIA_ROOT: /app/uploads
       MEDIA_SIGNING_SECRET: docker-dev-secret-change-me-please
       AI_PROVIDER: mock
+      RUN_MIGRATIONS: "1"
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
