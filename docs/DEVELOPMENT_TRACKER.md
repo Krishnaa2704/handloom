@@ -43,6 +43,28 @@ Every agent updates this file after each completed module. Newest entries go at 
 
 ## Log
 
+### 2026-11-30 · Claude agent H · Staff screens for stock, settings and homepage (branch `ws/h-admin-ui`)
+
+- Admin (navigation now grouped Catalogue / Stock / Website / People): `/admin/stock` (balances, search, location and
+  low-stock filters, per-location totals, item detail with recent movements), `/admin/stock/record` (single movement and
+  multi-line bulk sale; one idempotency key per submission, reused on retry; API errors shown on the line they belong to),
+  `/admin/stock/movements` (filters, pagination), `/admin/stock/transfers` (status tabs, create, dispatch, receive,
+  cancel draft, all confirmed), `/admin/stock/counts` (rows or paste, preview differences, confirm),
+  `/admin/stock/import` (CSV template, preview with row errors, all-or-nothing confirm), `/admin/stock/locations`
+  (create, edit, deactivate, assign workers), `/admin/settings` (per-field errors, sold-out policy explained),
+  `/admin/homepage` (section order with keyboard-accessible up/down, visibility, heading overrides; banners and
+  Instagram posts with images, dates and order).
+- Worker: `/admin/my-stock` (phone-first, 44 px targets): current location, SKU search, receipt / sale / damage,
+  failures shown as NOT saved with retry on the same key, my recent entries.
+- Files: `frontend/src/app/admin/{stock/**,settings,homepage,my-stock}/page.tsx`, `frontend/src/components/admin/stock/*`,
+  `frontend/src/components/admin/Shell.tsx`; browser check `scripts/staff-screens-check.cjs` (writes data: disposable
+  dev database only). No backend changes; `types.ts`/`api.ts` untouched.
+- Verified: lint, typecheck, production build. Browser check 39/39 against an isolated dev database with the Auth
+  emulator (MFA off): signed-out redirect for every new page, each admin page renders without runtime errors, and the
+  main flows end to end (receipt, bulk sale per-line errors then success, settings field error and save, section
+  reorder by keyboard, Instagram validation, count, transfer dispatch/receive, CSV import, worker assignment, worker sale
+  and offline NOT-saved retry). Not exercised: MFA sign-in, banner image upload, location deactivation with stock.
+
 ### 2026-11-30 · Claude (integrator) · All workstreams merged and verified
 
 - Resumed the five paused workstreams, then asked them to wrap up early to save credits. Each finished its core scope

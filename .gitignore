@@ -32,3 +32,6 @@ node_modules/
 .env.*
 !.env.example
 .aava/
+
+# Staff screens browser check output
+staff-check-shots/

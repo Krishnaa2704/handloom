@@ -25,7 +25,7 @@ function toForm(s: SiteSettings): Form {
 
 function SettingsForm({ initial, onSaved }: { initial: SiteSettings; onSaved: (s: SiteSettings) => void }) {
   const { call } = useAuth();
-  const { busy, error, run } = useAction();
+  const { busy, error, setError, run } = useAction();
   const [form, setForm] = useState<Form>(() => toForm(initial));
   const [saved, setSaved] = useState(false);
   const base = toForm(initial);
@@ -94,7 +94,7 @@ function SettingsForm({ initial, onSaved }: { initial: SiteSettings; onSaved: (s
         {saved && changed.length === 0 && <Notice>Settings saved.</Notice>}
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={busy || changed.length === 0}>{busy ? "Saving…" : `Save ${changed.length || ""} change${changed.length === 1 ? "" : "s"}`}</Button>
-          {changed.length > 0 && <Button variant="ghost" onClick={() => setForm(base)}>Undo changes</Button>}
+          {changed.length > 0 && <Button variant="ghost" onClick={() => { setForm(base); setError(null); }}>Undo changes</Button>}
         </div>
       </div>
     </form>

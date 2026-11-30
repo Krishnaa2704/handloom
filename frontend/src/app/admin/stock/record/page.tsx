@@ -149,7 +149,7 @@ function BulkSale() {
       });
     }}>
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Sold from"><LocationSelect value={location} onChange={setLocation} locations={locations} required /></Field>
+        <Field label="Sold from"><LocationSelect value={location} onChange={setLocation} locations={locations} label="Sold from" required /></Field>
         <Field label="Reference (required)" hint="Invoice, order or enquiry number">
           <input className="field-input" required maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} />
         </Field>
