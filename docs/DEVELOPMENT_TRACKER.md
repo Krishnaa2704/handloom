@@ -43,6 +43,23 @@ Every agent updates this file after each completed module. Newest entries go at 
 
 ## Log
 
+### 2026-11-30 · Claude agent F · Images, Cloudinary, managed Postgres, backups (branch `ws/f-images`)
+
+- Image pipeline: uploads are EXIF-oriented, converted to sRGB (ICC), flattened, stripped of metadata and stored as
+  WebP (`IMAGE_MAX_PX` 1600 / q82 method 6, `THUMB_MAX_PX` 480 / q78). Legacy JPEG keys still served as image/jpeg.
+  Measured: 4000×3000 photo-like JPEG (3.9 MB) → main 184 KB (1600×1200), thumbnail 23 KB, ~0.8 s.
+  Processing failures → 422 `image_processing_failed`. Optional private originals (`KEEP_ORIGINALS`, migration
+  `0008_image_originals` adds `product_images.original_key`, round-trip tested).
+- `STORAGE_BACKEND=cloudinary`: authenticated assets; `/media/{key}` checks visibility then 302-redirects to a signed
+  CDN URL (public, cached 1 day) or an expiring download URL (staff, `private, no-store`). Production check requires
+  credentials. `list_keys()` on every backend.
+- `python -m app.maintenance orphans [--delete] [--older-than-days N]`: dry-run list of unreferenced media, purge of
+  old rejected photos, audit-logged; skips files younger than 60 min.
+- Neon readiness: `postgres://` URLs normalised, `sslmode` passed through, `DB_POOL_SIZE`/`DB_MAX_OVERFLOW`/
+  `DB_POOL_RECYCLE`, `DB_STATEMENT_TIMEOUT_MS=0` for pooled endpoints. `FIREBASE_SERVICE_ACCOUNT_JSON` (raw/base64).
+- `scripts/backup-db.sh`, `scripts/restore-db.sh` (new DB by default, `--force` to overwrite), `docs/BACKUP_AND_RESTORE.md`.
+- Tests: backend **283 passed** (36 new). Not verified: real Cloudinary account (fake client only), real Neon.
+
 ### 2026-11-30 · Claude (integrator) · All workstreams merged and verified
 
 - Resumed the five paused workstreams, then asked them to wrap up early to save credits. Each finished its core scope

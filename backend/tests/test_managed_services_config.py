@@ -92,3 +92,47 @@ def test_deployment_check_flags_unusable_service_account_json():
     assert any(p.startswith("FIREBASE_SERVICE_ACCOUNT_JSON") for p in deployment_problems(s))
     ok = Settings(firebase_service_account_json=json.dumps(FAKE_SA))
     assert not any(p.startswith("FIREBASE_SERVICE_ACCOUNT_JSON") for p in deployment_problems(ok))
+
+
+def test_backup_and_restore_scripts(tmp_path):
+    """backup-db.sh writes a custom-format dump; restore-db.sh needs an empty target or --force."""
+    import os
+    import shutil
+    import subprocess
+
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import make_url
+
+    if not all(shutil.which(t) for t in ("pg_dump", "pg_restore", "psql")):
+        pytest.skip("PostgreSQL client tools not installed")
+    scripts = os.path.join(os.path.dirname(__file__), "..", "..", "scripts")
+    src = os.environ["DATABASE_URL"]
+    target = make_url(src).set(database=make_url(src).database + "_restore")
+    admin = create_engine(make_url(src).set(database="postgres"), isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.execute(text(f'DROP DATABASE IF EXISTS "{target.database}"'))
+        conn.execute(text(f'CREATE DATABASE "{target.database}"'))
+    target_url = target.render_as_string(hide_password=False)
+    try:
+        r = subprocess.run([f"{scripts}/backup-db.sh", str(tmp_path)], env={**os.environ, "DATABASE_URL": src},
+                           capture_output=True, text=True, timeout=120)
+        assert r.returncode == 0, r.stderr
+        dump = next(tmp_path.glob("handlooms-*.dump"))
+        env = {**os.environ, "DATABASE_URL": target_url}
+        run = lambda *a: subprocess.run([f"{scripts}/restore-db.sh", str(dump), *a], env=env,  # noqa: E731
+                                        capture_output=True, text=True, timeout=120)
+        assert run().returncode == 0
+        refused = run()
+        assert refused.returncode == 1 and "Refusing" in refused.stderr
+        assert run("--force").returncode == 0
+        versions = []
+        for url in (src, target_url):
+            eng = create_engine(url)
+            with eng.connect() as conn:
+                versions.append(conn.execute(text("SELECT version_num FROM alembic_version")).scalar())
+            eng.dispose()
+        assert versions[0] == versions[1] is not None
+    finally:
+        with admin.connect() as conn:
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{target.database}" WITH (FORCE)'))
+        admin.dispose()
