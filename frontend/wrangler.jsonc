@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Cloudflare Worker that serves the Next.js storefront and staff console
+  // (built with `npm run cf:build`, see docs/DEPLOYMENT_GUIDE.md).
+  "name": "handlooms-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "observability": {
+    "enabled": true
+  },
+  // Runtime variables (server-side only). NEXT_PUBLIC_* values and the /api rewrite
+  // target are baked in at build time: export them before `npm run cf:build`.
+  // Never put secrets here; use `npx wrangler secret put NAME` instead.
+  "vars": {
+    "BACKEND_INTERNAL_URL": "https://handlooms-api.onrender.com",
+    "API_SERVER_TIMEOUT_MS": "25000"
+  }
+}
