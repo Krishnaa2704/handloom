@@ -136,6 +136,10 @@ def archive_or_delete_product(
         return Message(message="Product archived")
     if p.status != S.ARCHIVED:
         raise AppError(409, "archive_first", "Archive the product before deleting it permanently")
+    from ..services.inventory import has_stock_history
+
+    if has_stock_history(db, p.id):
+        raise AppError(409, "has_stock_history", "This saree has stock records, so it stays archived instead of being deleted")
     keys = [k for i in p.images for k in (i.storage_key, i.thumb_key)]
     from ..core import audit
     from ..core.storage import get_storage

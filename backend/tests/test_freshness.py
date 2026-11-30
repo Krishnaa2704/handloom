@@ -111,8 +111,14 @@ def test_cannot_hide_last_approved_photo_of_published_product(client, world):
 
 
 def test_public_detail_hides_exact_stock(client, world):
+    # Limited availability comes from recorded stock balances, not the legacy stock_quantity field.
     a = published(client, world, "Few Left", stock_quantity=1)
     b = published(client, world, "Plenty", stock_quantity=40, price="31000.00", compare_at_price=None)
+    loc = client.post("/admin/inventory/locations", json={"code": "SHOP", "name": "Shop", "kind": "shop"}, headers=ADMIN).json()
+    for p, qty in ((a, 1), (b, 40)):
+        r = client.post("/admin/inventory/movements", headers=ADMIN, json={
+            "location_id": loc["id"], "sku": p["sku"], "kind": "receipt", "quantity": qty, "idempotency_key": f"fresh-{p['id']}-key"})
+        assert r.status_code == 201, r.text
     da = client.get(f"/products/{a['slug']}").json()
     db_ = client.get(f"/products/{b['slug']}").json()
     assert "stock_quantity" not in da and "stock_quantity" not in db_

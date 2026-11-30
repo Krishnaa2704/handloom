@@ -3,12 +3,13 @@
 Public serializers only ever include approved images of published products.
 Staff serializers use short-lived signed URLs so private uploads stay private.
 """
-from ..core.enums import ImageKind, ImageStatus
+from ..core.enums import AvailabilityState, ImageKind, ImageStatus
 from ..core.storage import public_media_path, signed_media_path
 from ..models import Enquiry, Product, ProductImage, ProductReview, User
 from ..schemas.catalog import CategoryOut, ColorOut, MaterialOut, TagOut
 from ..schemas.common import UserRef
 from ..schemas.engagement import EnquiryItemOut, EnquiryOut
+from .availability import product_state, variant_states
 from ..schemas.product import (
     ImagePublic,
     ImageStaff,
@@ -19,9 +20,6 @@ from ..schemas.product import (
     VariantPublic,
     VariantStaff,
 )
-
-
-LIMITED_STOCK = 2  # at or below this many pieces, show "Limited availability"
 
 
 def _f(v):
@@ -95,11 +93,13 @@ def product_card(p: Product) -> ProductCard:
         has_ai_preview=bool(ai),
         published_at=p.published_at,
         media_published_at=p.media_published_at,
+        availability_state=product_state(p).value,
     )
 
 
 def product_detail(p: Product) -> ProductDetail:
     card = product_card(p)
+    vstates = variant_states(p)
     verified = p.handloom_verified
     return ProductDetail(
         **card.model_dump(),
@@ -119,7 +119,8 @@ def product_detail(p: Product) -> ProductDetail:
         care_instructions=p.care_instructions,
         handloom_verified=verified,
         artisan_info=p.artisan_info if verified else None,
-        limited_availability=p.availability == "in_stock" and p.stock_quantity is not None and p.stock_quantity <= LIMITED_STOCK,
+        # Kept for older clients; derived from stock balances, never from stock_quantity.
+        limited_availability=card.availability_state == AvailabilityState.LIMITED,
         secondary_colors=[ColorOut.model_validate(c) for c in p.secondary_colors],
         tags=[TagOut.model_validate(t) for t in p.tags],
         images=[image_public(i) for i in public_images(p)],
@@ -132,6 +133,7 @@ def product_detail(p: Product) -> ProductDetail:
                 price=float(v.price_override if v.price_override is not None else p.price),
                 availability=v.availability,
                 image_id=v.image_id,
+                availability_state=vstates[v.id].value,
             )
             for v in p.variants
         ],
