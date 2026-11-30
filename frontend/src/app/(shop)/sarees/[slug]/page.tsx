@@ -6,31 +6,58 @@ import { Gallery } from "@/components/shop/Gallery";
 import { ProductActions } from "@/components/shop/ProductActions";
 import { ProductGrid } from "@/components/shop/ProductCard";
 import { ApiError } from "@/lib/api";
-import { getProduct, getRelated } from "@/lib/server-data";
+import { absoluteMedia, breadcrumbLd, jsonLd, pageMetadata, productLd } from "@/lib/seo";
+import { getProduct, getRelated, getSite, safe } from "@/lib/server-data";
+import type { ProductDetail } from "@/lib/types";
+
+/** Never published (404) and taken down after publishing (410) both show the "no longer available" page. */
+function isGone(err: unknown) {
+  return err instanceof ApiError && (err.status === 404 || err.status === 410);
+}
 
 async function load(slug: string) {
   try {
     return await getProduct(slug);
   } catch (err) {
-    if (err instanceof ApiError && err.status === 404) notFound();
+    if (isGone(err)) notFound();
     throw err;
   }
 }
 
+/** Approved public photos, real photographs first (AI previews are labelled and never the lead image). */
+function shareImages(p: ProductDetail) {
+  return [...p.images].sort((a, b) => Number(a.is_ai) - Number(b.is_ai));
+}
+
 export async function generateMetadata(props: PageProps<"/sarees/[slug]">): Promise<Metadata> {
   const { slug } = await props.params;
+  let p: ProductDetail;
   try {
-    const p = await getProduct(slug);
-    return { title: p.name, description: p.short_description ?? undefined };
-  } catch {
+    p = await getProduct(slug);
+  } catch (err) {
+    if (isGone(err)) notFound();
     return { title: "Saree" };
   }
+  const site = await safe(getSite(), null);
+  const lead = shareImages(p)[0];
+  return pageMetadata({
+    title: p.name,
+    description: p.short_description ?? p.description,
+    path: `/sarees/${p.slug}`,
+    siteName: site?.store_name || undefined,
+    images: lead ? [{ url: absoluteMedia(lead.url)!, alt: lead.alt_text ?? p.name, width: lead.width, height: lead.height }] : undefined,
+  });
 }
 
 export default async function ProductPage(props: PageProps<"/sarees/[slug]">) {
   const { slug } = await props.params;
   const p = await load(slug);
-  const related = await getRelated(slug).catch(() => []);
+  const [related, site] = await Promise.all([getRelated(slug).catch(() => []), safe(getSite(), null)]);
+  const crumbs = [
+    { name: "Home", path: "/" },
+    p.category ? { name: p.category.name, path: `/collections/${p.category.slug}` } : { name: "Sarees", path: "/sarees" },
+    { name: p.name, path: `/sarees/${p.slug}` },
+  ];
 
   const specs: [string, string | null][] = [
     ["Weave", p.weave_type],
@@ -49,14 +76,26 @@ export default async function ProductPage(props: PageProps<"/sarees/[slug]">) {
 
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(productLd({
+        name: p.name, slug: p.slug, sku: p.sku, price: p.price, currency: p.currency,
+        description: p.short_description ?? p.description,
+        images: shareImages(p).map((i) => absoluteMedia(i.url)!),
+        brand: site?.store_name || "Handlooms",
+        state: p.availability_state, availability: p.availability,
+        category: p.category?.name, material: p.material?.name, color: p.primary_color?.name,
+      })) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbLd(crumbs)) }} />
       <nav aria-label="Breadcrumb" className="mx-auto max-w-7xl px-4 pt-6 text-sm text-muted">
-        <Link href="/sarees" className="hover:text-ink">Sarees</Link>
-        {p.category && (
-          <>
-            {" / "}
-            <Link href={`/collections/${p.category.slug}`} className="hover:text-ink">{p.category.name}</Link>
-          </>
-        )}
+        <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {crumbs.map((c, i) => (
+            <li key={c.path} className="flex min-w-0 items-center gap-2">
+              {i > 0 && <span aria-hidden="true">/</span>}
+              {i < crumbs.length - 1
+                ? <Link href={c.path} className="hover:text-ink">{c.name}</Link>
+                : <span aria-current="page" className="truncate text-ink">{c.name}</span>}
+            </li>
+          ))}
+        </ol>
       </nav>
       <div className="mx-auto grid max-w-7xl gap-10 px-4 pt-6 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16">
         <Gallery images={p.images} name={p.name} />
