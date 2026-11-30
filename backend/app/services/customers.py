@@ -325,7 +325,7 @@ def mark_deletion_handled(db: Session, customer_id: int, note: str | None, actor
         raise not_found("Customer")
     r = db.scalar(select(CustomerDeletionRequest).where(
         CustomerDeletionRequest.customer_id == customer_id, CustomerDeletionRequest.status == PENDING,
-    ).with_for_update())
+    ).with_for_update(of=CustomerDeletionRequest))
     if r is None:
         raise AppError(409, "no_pending_request", "This customer has no deletion request waiting")
     r.status = DeletionRequestStatus.HANDLED.value
