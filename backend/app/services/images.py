@@ -48,8 +48,8 @@ async def upload_images(
     try:
         for f in files:
             data = await read_limited(f)
-            stored = storage.save_upload(data, f.content_type, f.filename)
-            stored_keys += [stored.storage_key, stored.thumb_key]
+            stored = storage.save_upload(data, f.content_type, f.filename, keep_original=get_settings().keep_originals)
+            stored_keys += stored.keys
             if stored.checksum in checksums:
                 raise conflict(f"{stored.original_filename or 'This image'} is already attached to this product", "duplicate_image")
             checksums.add(stored.checksum)
@@ -60,6 +60,7 @@ async def upload_images(
                 status=(ImageStatus.APPROVED if actor.is_admin else ImageStatus.PENDING).value,
                 storage_key=stored.storage_key,
                 thumb_key=stored.thumb_key,
+                original_key=stored.original_key,
                 original_filename=stored.original_filename,
                 content_type=stored.content_type,
                 file_size=stored.file_size,
@@ -120,12 +121,13 @@ async def upload_one(
     if hashlib.sha256(data).hexdigest() in {i.checksum for i in p.images}:
         raise conflict(f"{upload.filename or 'This image'} is already attached to this product", "duplicate_image")
     storage = get_storage()
-    stored = storage.save_upload(data, upload.content_type, upload.filename)
+    stored = storage.save_upload(data, upload.content_type, upload.filename, keep_original=get_settings().keep_originals)
     order = max((i.sort_order for i in p.images), default=-1) + 1
     img = ProductImage(
         product_id=p.id, kind=ImageKind.ORIGINAL.value,
         status=(ImageStatus.APPROVED if actor.is_admin else ImageStatus.PENDING).value,
-        storage_key=stored.storage_key, thumb_key=stored.thumb_key, original_filename=stored.original_filename,
+        storage_key=stored.storage_key, thumb_key=stored.thumb_key, original_key=stored.original_key,
+        original_filename=stored.original_filename,
         content_type=stored.content_type, file_size=stored.file_size, width=stored.width, height=stored.height,
         checksum=stored.checksum, sort_order=order, alt_text=f"{p.name} – photo {order + 1}",
         uploaded_by_id=actor.id, upload_key=upload_key,
@@ -140,14 +142,14 @@ async def upload_one(
         db.commit()
     except IntegrityError:
         db.rollback()
-        storage.delete(stored.storage_key, stored.thumb_key)
+        storage.delete(*stored.keys)
         winner = _by_upload_key(db, p.id, upload_key) if upload_key else None
         if winner is None:
             raise
         return _replay(winner, data), False
     except Exception:
         db.rollback()
-        storage.delete(stored.storage_key, stored.thumb_key)
+        storage.delete(*stored.keys)
         raise
     db.refresh(img)
     return img, True
@@ -224,7 +226,7 @@ def delete_image(db: Session, img: ProductImage, actor: CurrentUser, request: Re
             raise AppError(409, "last_public_image", "A published saree needs at least one approved photo. Unpublish it first.")
     for v in db.scalars(select(ProductVariant).where(ProductVariant.image_id == img.id)):
         v.image_id = None
-    keys = (img.storage_key, img.thumb_key)
+    keys = img.stored_keys
     audit.record(db, actor_id=actor.id, action="image.delete", entity_type="image", entity_id=img.id,
                  details={"product_id": p.id, "kind": img.kind}, request=request)
     db.delete(img)

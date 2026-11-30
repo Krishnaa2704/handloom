@@ -32,3 +32,8 @@ node_modules/
 .env.*
 !.env.example
 .aava/
+
+# Database backups (business and customer data: never commit)
+backups/
+*.dump
+*.sql.gz

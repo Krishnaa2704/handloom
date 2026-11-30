@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -36,8 +36,15 @@ class Settings(BaseSettings):
     sql_echo: bool = False
     # Server-side limits so a slow query or unreachable database fails fast
     # instead of holding a request open. 0 disables the statement timeout.
+    # Pooled endpoints (Neon "-pooler", PgBouncer) reject the startup option used
+    # for this: set DB_STATEMENT_TIMEOUT_MS=0 there.
     db_statement_timeout_ms: int = 15000
     db_connect_timeout_s: int = 5
+    # Connection pool per API process. Free managed databases allow few connections.
+    db_pool_size: int = Field(default=5, ge=1, le=50)
+    db_max_overflow: int = Field(default=5, ge=0, le=50)
+    # Recycle connections before managed databases or proxies drop idle ones.
+    db_pool_recycle: int = Field(default=300, ge=-1)
 
     # Comma-separated list of browser origins allowed to call the API directly.
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
@@ -48,6 +55,9 @@ class Settings(BaseSettings):
     firebase_auth_emulator_host: str | None = None
     # Path to a service-account JSON for real Firebase projects (not needed for the emulator).
     firebase_credentials_file: str | None = None
+    # Or the service-account JSON itself (raw JSON or base64), e.g. a secret env var on a host
+    # without files. Takes precedence over the file. Never logged.
+    firebase_service_account_json: str | None = Field(default=None, repr=False)
     require_admin_mfa: bool = True
 
     # --- Demo bootstrap (development only) ---
@@ -60,16 +70,31 @@ class Settings(BaseSettings):
     # --- Media storage ---
     # local: files under MEDIA_ROOT (development, or a persistent volume).
     # gcs: a private Google Cloud Storage bucket; the API still serves /media/{key}.
-    storage_backend: Literal["local", "gcs"] = "local"
+    # cloudinary: authenticated (private) Cloudinary assets; /media redirects to signed URLs.
+    storage_backend: Literal["local", "gcs", "cloudinary"] = "local"
     media_root: Path = BACKEND_DIR / "uploads"
     gcs_bucket: str | None = None
     # Optional folder inside the bucket, e.g. "media/" (keeps other objects separate).
     gcs_prefix: str = ""
     # Defaults to the project of the runtime service account.
     gcs_project: str | None = None
+    # cloudinary://<api_key>:<api_secret>@<cloud_name>, or the three values below.
+    cloudinary_url: str | None = Field(default=None, repr=False)
+    cloudinary_cloud_name: str | None = None
+    cloudinary_api_key: str | None = None
+    cloudinary_api_secret: str | None = Field(default=None, repr=False)
+    cloudinary_folder: str = "handlooms"
     max_upload_mb: int = 8
+    # Accepted upload dimensions (shortest side >= min, longest side <= max).
     min_image_px: int = 300
     max_image_px: int = 10000
+    # Stored output: WebP, long edge at most IMAGE_MAX_PX / THUMB_MAX_PX.
+    image_max_px: int = Field(default=1600, ge=320, le=6000)
+    image_quality: int = Field(default=82, ge=40, le=100)
+    thumb_max_px: int = Field(default=480, ge=120, le=1600)
+    thumb_quality: int = Field(default=78, ge=40, le=100)
+    # Keep a private, metadata-free full-resolution JPEG of each product photo.
+    keep_originals: bool = False
     media_signing_secret: str = Field(default=DEFAULT_MEDIA_SIGNING_SECRET, min_length=16)
     media_url_ttl_seconds: int = 3600
 
@@ -104,6 +129,11 @@ class Settings(BaseSettings):
     # 0 ignores the header. Unset keeps the old behaviour (first entry, spoofable).
     trusted_proxy_hops: int | None = Field(default=None, ge=0, le=10)
 
+    @field_validator("database_url")
+    @classmethod
+    def _normalise_database_url(cls, v: str) -> str:
+        return normalize_database_url(v)
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
@@ -124,6 +154,17 @@ class Settings(BaseSettings):
     @property
     def json_logs(self) -> bool:
         return self.log_format == "json" or (self.log_format == "auto" and self.is_deployed)
+
+
+def normalize_database_url(url: str) -> str:
+    """Managed providers (Neon, Render, Heroku) hand out postgres:// or postgresql://
+    URLs; SQLAlchemy needs an explicit driver. Query parameters such as
+    sslmode=require are kept and passed through to psycopg2."""
+    url = url.strip()
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg2://" + url[len(prefix):]
+    return url
 
 
 @lru_cache
@@ -202,6 +243,21 @@ def deployment_problems(s: Settings) -> list[str]:
         problems.append("SQL_ECHO must be false: it writes query parameters (customer details) to the logs")
     if s.storage_backend == "gcs" and not s.gcs_bucket:
         problems.append("STORAGE_BACKEND=gcs needs GCS_BUCKET")
+    if s.storage_backend == "cloudinary":
+        from .storage import cloudinary_credentials  # local import: storage imports this module
+
+        if cloudinary_credentials(s) is None:
+            problems.append(
+                "STORAGE_BACKEND=cloudinary needs CLOUDINARY_URL (cloudinary://key:secret@cloud) or "
+                "CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET"
+            )
+    if s.firebase_service_account_json:
+        from .firebase import parse_service_account
+
+        try:
+            parse_service_account(s.firebase_service_account_json)
+        except ValueError as exc:
+            problems.append(f"FIREBASE_SERVICE_ACCOUNT_JSON: {exc}")
     return problems
 
 
@@ -211,7 +267,7 @@ def deployment_warnings(s: Settings) -> list[str]:
     if s.storage_backend == "local":
         warnings.append(
             "STORAGE_BACKEND=local: uploaded photos are lost when the container is replaced unless "
-            "MEDIA_ROOT is a persistent volume (Cloud Run: use STORAGE_BACKEND=gcs)"
+            "MEDIA_ROOT is a persistent volume (use STORAGE_BACKEND=cloudinary or gcs)"
         )
     if s.trusted_proxy_hops is None:
         warnings.append(

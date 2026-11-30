@@ -168,6 +168,8 @@ class ProductImage(Base):
     status: Mapped[str] = mapped_column(String(20), default=ImageStatus.PENDING.value, nullable=False)
     storage_key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     thumb_key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    # Private full-resolution copy (KEEP_ORIGINALS=true); never served publicly.
+    original_key: Mapped[str | None] = mapped_column(String(255), unique=True)
     original_filename: Mapped[str | None] = mapped_column(String(255))
     content_type: Mapped[str] = mapped_column(String(50), nullable=False)
     file_size: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -185,6 +187,10 @@ class ProductImage(Base):
     )
 
     product: Mapped[Product] = relationship(back_populates="images")
+
+    @property
+    def stored_keys(self) -> list[str]:
+        return [k for k in (self.storage_key, self.thumb_key, self.original_key) if k]
 
 
 class ProductVariant(TimestampMixin, Base):

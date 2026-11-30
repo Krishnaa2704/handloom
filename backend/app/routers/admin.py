@@ -140,7 +140,7 @@ def archive_or_delete_product(
 
     if has_stock_history(db, p.id):
         raise AppError(409, "has_stock_history", "This saree has stock records, so it stays archived instead of being deleted")
-    keys = [k for i in p.images for k in (i.storage_key, i.thumb_key)]
+    keys = [k for i in p.images for k in i.stored_keys]
     from ..core import audit
     from ..core.storage import get_storage
 

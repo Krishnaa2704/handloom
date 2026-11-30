@@ -192,4 +192,4 @@ def media(key: str, exp: int | None = None, sig: str | None = None, db: Session 
         cache = "private, max-age=600"
     else:
         raise not_found("File")
-    return get_storage().response(key, {"Cache-Control": cache, "X-Content-Type-Options": "nosniff"})
+    return get_storage().response(key, {"Cache-Control": cache, "X-Content-Type-Options": "nosniff"}, public=is_public)
