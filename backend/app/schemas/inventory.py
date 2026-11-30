@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from .common import UserRef
 
 IdempotencyKey = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+OptionalIdempotencyKey = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
 MAX_QTY = 100000
 
 AdminMovementKind = Literal["receipt", "sale_retail", "sale_bulk", "return", "damage", "adjustment"]
@@ -187,7 +188,7 @@ class CountIn(BaseModel):
     location_id: int
     lines: list[CountLine] = Field(min_length=1, max_length=500)
     note: str | None = Field(default=None, max_length=300)
-    idempotency_key: str | None = IdempotencyKey
+    idempotency_key: str | None = OptionalIdempotencyKey
 
 
 class CountPreviewLine(BaseModel):
@@ -242,7 +243,7 @@ class TransferIn(BaseModel):
     to_location_id: int
     note: str | None = Field(default=None, max_length=500)
     items: list[TransferItemIn] = Field(min_length=1, max_length=200)
-    idempotency_key: str | None = IdempotencyKey
+    idempotency_key: str | None = OptionalIdempotencyKey
 
     @model_validator(mode="after")
     def different(self):

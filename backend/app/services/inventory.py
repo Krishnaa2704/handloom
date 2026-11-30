@@ -273,7 +273,7 @@ def my_locations(db: Session, user_id: int) -> list[tuple[Location, bool]]:
 
 
 def set_current_location(db: Session, actor: CurrentUser, location_id: int, request: Request | None) -> None:
-    rows = {wl.location_id: wl for wl in db.scalars(select(WorkerLocation).where(WorkerLocation.user_id == actor.id).with_for_update())}
+    rows = {wl.location_id: wl for wl in db.scalars(select(WorkerLocation).where(WorkerLocation.user_id == actor.id).with_for_update(of=WorkerLocation))}
     target = rows.get(location_id)
     if target is None or not target.location.is_active:
         raise forbidden("You are not assigned to this location", "location_not_assigned")
