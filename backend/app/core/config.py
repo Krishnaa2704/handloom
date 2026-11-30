@@ -93,6 +93,7 @@ class Settings(BaseSettings):
     image_quality: int = Field(default=82, ge=40, le=100)
     thumb_max_px: int = Field(default=480, ge=120, le=1600)
     thumb_quality: int = Field(default=78, ge=40, le=100)
+    image_webp_method: int = Field(default=4, ge=0, le=6)
     # Keep a private, metadata-free full-resolution JPEG of each product photo.
     keep_originals: bool = False
     media_signing_secret: str = Field(default=DEFAULT_MEDIA_SIGNING_SECRET, min_length=16)

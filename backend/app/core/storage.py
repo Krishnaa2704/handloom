@@ -122,7 +122,9 @@ def _clean(img: Image.Image) -> Image.Image:
 
 def encode_webp(img: Image.Image, quality: int) -> bytes:
     buf = io.BytesIO()
-    _clean(img).save(buf, format="WEBP", quality=quality, method=6)
+    # method trades CPU time for size: 6 is smallest but ~2x slower than 4 for a few % gain,
+    # which matters on small shared CPUs (free hosting). Tunable with IMAGE_WEBP_METHOD.
+    _clean(img).save(buf, format="WEBP", quality=quality, method=get_settings().image_webp_method)
     return buf.getvalue()
 
 
