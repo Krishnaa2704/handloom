@@ -3,7 +3,11 @@ import { useRef } from "react";
 
 export type EnquiryType = "retail" | "wholesale";
 export type EnquiryItemIn = { product_id: number; variant_id?: number | null; quantity?: number };
-export type EnquiryCreated = { id: number; reference: string | null; whatsapp_url: string | null };
+export type EnquiryCreated = {
+  id: number; reference: string | null; whatsapp_url: string | null;
+  /** True when the enquiry was saved to the signed-in customer's account. */
+  linked_to_account?: boolean;
+};
 
 export const RETAIL_MAX_QTY = 10;
 export const WHOLESALE_MAX_QTY = 5000;

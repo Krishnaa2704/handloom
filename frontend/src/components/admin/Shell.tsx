@@ -14,6 +14,7 @@ const ADMIN_NAV = [
   ["/admin/products", "Products"],
   ["/admin/ai", "AI previews"],
   ["/admin/enquiries", "Enquiries"],
+  ["/admin/customers", "Customers"],
   ["/admin/catalog", "Weaves, fabrics, colours"],
   ["/admin/users", "Staff"],
   ["/admin/activity", "Activity log"],

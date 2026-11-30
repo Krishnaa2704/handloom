@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { useCustomer } from "@/lib/customer-auth";
 import type { Category, Material } from "@/lib/types";
 import { useWishlist } from "@/lib/wishlist";
 
@@ -16,6 +17,7 @@ const OCCASIONS = ["Wedding", "Festive", "Office & day events", "Daily wear", "E
 export function Header({ categories, materials }: { categories: Category[]; materials: Material[] }) {
   const pathname = usePathname();
   const { items } = useWishlist();
+  const customer = useCustomer();
   const [menu, setMenu] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -118,8 +120,18 @@ export function Header({ categories, materials }: { categories: Category[]; mate
           <SearchBox />
         </div>
         <Link
+          href="/account"
+          className={`ml-auto grid h-10 w-10 place-items-center rounded-full md:ml-0 ${overlay ? "bg-ink/50 ring-1 ring-zari/50 backdrop-blur" : ""}`}
+          aria-label={customer.status === "signed_in" ? "Your account" : "Sign in or create an account"}
+        >
+          <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+            <circle cx="12" cy="8" r="4" fill={customer.status === "signed_in" ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" />
+            <path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </svg>
+        </Link>
+        <Link
           href="/wishlist"
-          className={`relative ml-auto grid h-10 w-10 place-items-center rounded-full md:ml-0 ${overlay ? "bg-ink/50 ring-1 ring-zari/50 backdrop-blur" : ""}`}
+          className={`relative grid h-10 w-10 place-items-center rounded-full ${overlay ? "bg-ink/50 ring-1 ring-zari/50 backdrop-blur" : ""}`}
           aria-label={`Wishlist and enquiry basket, ${items.length} saved`}
         >
           <Heart filled={items.length > 0} />
@@ -145,6 +157,7 @@ export function Header({ categories, materials }: { categories: Category[]; mate
             <Link onClick={closeAll} href="/about">How we work</Link>
             <Link onClick={closeAll} href="/contact">Contact</Link>
             <Link onClick={closeAll} href="/wishlist">Wishlist</Link>
+            <Link onClick={closeAll} href="/account">Account</Link>
           </div>
         </div>
       )}

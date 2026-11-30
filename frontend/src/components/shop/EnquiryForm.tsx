@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { api, ApiError } from "@/lib/api";
+import { useCustomer } from "@/lib/customer-auth";
 import { type EnquiryCreated, type EnquiryItemIn, type EnquiryType, useIdempotencyKey } from "@/lib/enquiry";
 
 export function EnquiryForm({
@@ -21,7 +22,10 @@ export function EnquiryForm({
   const wholesale = enquiryType === "wholesale";
   const idem = useIdempotencyKey(JSON.stringify([enquiryType, items]));
   const [busy, setBusy] = useState(false);
+  const customer = useCustomer();
+  const profile = customer.profile;
   const [done, setDone] = useState<string | null>(null);
+  const [linked, setLinked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -33,12 +37,14 @@ export function EnquiryForm({
           We&rsquo;ll reply within one working day{wholesale ? " with a quotation" : ""}. Your reference is{" "}
           <strong className="text-ink">{done}</strong>. Please mention it if you contact us again.
         </p>
+        {linked && <p className="mt-1 text-muted">It&rsquo;s saved under <a href="/account/enquiries" className="underline">My enquiries</a>.</p>}
       </div>
     );
   }
 
   return (
     <form
+      key={profile ? "account" : "guest"}
       className="space-y-3"
       onSubmit={async (e) => {
         e.preventDefault();
@@ -48,6 +54,7 @@ export function EnquiryForm({
         setFieldErrors({});
         try {
           const res = await api<EnquiryCreated>("/enquiries", {
+            token: await customer.getToken(),
             body: {
               channel: "form",
               enquiry_type: enquiryType,
@@ -62,6 +69,7 @@ export function EnquiryForm({
               items,
             },
           });
+          setLinked(!!res.linked_to_account);
           setDone(res.reference ?? "");
           idem.renew();
           onSent?.();
@@ -79,11 +87,11 @@ export function EnquiryForm({
     >
       {intro && <p className="text-muted">{intro}</p>}
       <div className={`grid gap-3 ${compact ? "" : "sm:grid-cols-2"}`}>
-        <Input name="name" label="Your name" required error={fieldErrors.name} autoComplete="name" />
-        <Input name="city" label="City (optional)" autoComplete="address-level2" />
+        <Input name="name" label="Your name" required error={fieldErrors.name} autoComplete="name" defaultValue={profile?.full_name ?? ""} />
+        <Input name="city" label="City (optional)" autoComplete="address-level2" defaultValue={profile?.city ?? ""} />
         {wholesale && <Input name="business_name" label="Shop or business name (optional)" autoComplete="organization" />}
-        <Input name="email" type="email" label="Email" error={fieldErrors.email} autoComplete="email" />
-        <Input name="phone" type="tel" label="Phone" error={fieldErrors.phone} autoComplete="tel" />
+        <Input name="email" type="email" label="Email" error={fieldErrors.email} autoComplete="email" defaultValue={customer.email ?? ""} />
+        <Input name="phone" type="tel" label="Phone" error={fieldErrors.phone} autoComplete="tel" defaultValue={profile?.phone ?? ""} />
       </div>
       <p className="text-sm text-muted">Add an email or a phone number, whichever you prefer.</p>
       <label className="block">

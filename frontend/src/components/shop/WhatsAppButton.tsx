@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { api } from "@/lib/api";
+import { useCustomer } from "@/lib/customer-auth";
 import { type EnquiryCreated, type EnquiryItemIn, type EnquiryType, useIdempotencyKey } from "@/lib/enquiry";
 
 /**
@@ -21,6 +22,7 @@ export function WhatsAppButton({
   enquiryType?: EnquiryType;
 }) {
   const idem = useIdempotencyKey(JSON.stringify([enquiryType, items]));
+  const customer = useCustomer();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -34,6 +36,7 @@ export function WhatsAppButton({
           const win = window.open("about:blank", "_blank");
           try {
             const res = await api<EnquiryCreated>("/enquiries", {
+              token: await customer.getToken(),
               body: {
                 channel: "whatsapp", enquiry_type: enquiryType, items, idempotency_key: idem.get(),
               },

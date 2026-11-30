@@ -6,6 +6,7 @@ import { useState } from "react";
 import { EnquiryForm } from "@/components/shop/EnquiryForm";
 import { WhatsAppButton } from "@/components/shop/WhatsAppButton";
 import { mediaUrl } from "@/lib/api";
+import { useCustomer } from "@/lib/customer-auth";
 import { type EnquiryType, RETAIL_MAX_QTY, WHOLESALE_MAX_QTY } from "@/lib/enquiry";
 import { money } from "@/lib/format";
 import { useWishlist } from "@/lib/wishlist";
@@ -13,6 +14,7 @@ import { useWishlist } from "@/lib/wishlist";
 /** Saved sarees double as the enquiry basket: one enquiry covers the whole list. */
 export default function WishlistPage() {
   const { items, remove } = useWishlist();
+  const { status, sync } = useCustomer();
   const [type, setType] = useState<EnquiryType>("retail");
   const [qty, setQty] = useState<Record<number, number>>({});
   const wholesale = type === "wholesale";
@@ -27,6 +29,14 @@ export default function WishlistPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 pt-12">
       <h1 className="text-5xl sm:text-6xl">Wishlist and enquiry basket</h1>
+      <p className="mt-3 text-sm text-muted" role="status">
+        {status !== "signed_in" ? (
+          <>Saved on this device. <Link href="/account" className="underline">Sign in</Link> to keep your list on every device (optional).</>
+        ) : sync.state === "syncing" ? "Saving to your account…"
+          : sync.state === "synced" ? "Saved to your account."
+          : sync.state === "error" ? `Saved on this device only: ${sync.message ?? "couldn't reach your account"}. We'll try again.`
+          : "Signed in."}
+      </p>
       {items.length === 0 ? (
         <div className="mt-8 rounded-lg bg-mist p-10">
           <p className="display text-2xl">Nothing saved yet</p>
