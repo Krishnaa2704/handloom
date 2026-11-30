@@ -37,3 +37,5 @@ node_modules/
 backups/
 *.dump
 *.sql.gz
+# Staff screens browser check output
+staff-check-shots/
