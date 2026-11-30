@@ -3,7 +3,6 @@ from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from fastapi.responses import FileResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -11,7 +10,7 @@ from ..core.config import get_settings
 from ..core.enums import ImageStatus, ProductStatus as S
 from ..core.errors import not_found
 from ..core.ratelimit import client_ip, limiter
-from ..core.storage import get_storage, public_media_path, verify_signature
+from ..core.storage import get_storage, public_media_path, validate_key, verify_signature
 from ..database import get_db
 from ..models import Product, ProductImage
 from ..schemas.catalog import CategoryWithCount, ColorOut, Facets, MaterialOut
@@ -164,10 +163,9 @@ def newsletter(data: NewsletterIn, request: Request, db: Session = Depends(get_d
 
 @router.get("/media/{key}", include_in_schema=False)
 def media(key: str, exp: int | None = None, sig: str | None = None, db: Session = Depends(get_db)):
-    storage = get_storage()
-    path = storage.path_for(key)  # validates the key format
+    validate_key(key)
     img = db.scalar(select(ProductImage).where(or_(ProductImage.storage_key == key, ProductImage.thumb_key == key)))
-    if img is None or not path.exists():
+    if img is None:
         raise not_found("File")
     product = db.get(Product, img.product_id)
     is_public = img.status == ImageStatus.APPROVED and product is not None and product.status == S.PUBLISHED
@@ -177,4 +175,4 @@ def media(key: str, exp: int | None = None, sig: str | None = None, db: Session 
         cache = "private, max-age=600"
     else:
         raise not_found("File")
-    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": cache, "X-Content-Type-Options": "nosniff"})
+    return get_storage().response(key, {"Cache-Control": cache, "X-Content-Type-Options": "nosniff"})
