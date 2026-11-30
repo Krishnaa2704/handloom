@@ -1,4 +1,4 @@
-"""Consistent error responses: {"error": {"code", "message", "details"}}."""
+"""Consistent error responses: {"error": {"code", "message", "details", "request_id"}}."""
 import logging
 
 from fastapi import FastAPI, Request, status
@@ -7,15 +7,18 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError, OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .observability import REQUEST_ID_HEADER, current_request_id
+
 logger = logging.getLogger("handlooms")
 
 
 class AppError(Exception):
-    def __init__(self, status_code: int, code: str, message: str, details=None):
+    def __init__(self, status_code: int, code: str, message: str, details=None, headers: dict | None = None):
         self.status_code = status_code
         self.code = code
         self.message = message
         self.details = details
+        self.headers = headers
         super().__init__(message)
 
 
@@ -40,13 +43,16 @@ def unprocessable(message: str, code: str = "validation_error", details=None) ->
 
 
 def _body(code: str, message: str, details=None) -> dict:
-    return {"error": {"code": code, "message": message, "details": details}}
+    # request_id lets staff match what a customer reports with the server logs.
+    return {"error": {"code": code, "message": message, "details": details, "request_id": current_request_id()}}
 
 
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError):
-        return JSONResponse(status_code=exc.status_code, content=_body(exc.code, exc.message, exc.details))
+        return JSONResponse(
+            status_code=exc.status_code, content=_body(exc.code, exc.message, exc.details), headers=exc.headers
+        )
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(_: Request, exc: StarletteHTTPException):
@@ -87,4 +93,10 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(Exception)
     async def _unhandled(_: Request, exc: Exception):
         logger.exception("Unhandled error")
-        return JSONResponse(status_code=500, content=_body("internal_error", "Something went wrong on the server"))
+        # This handler runs outside the request middleware, so add the ID header here.
+        rid = current_request_id()
+        return JSONResponse(
+            status_code=500,
+            content=_body("internal_error", "Something went wrong on the server"),
+            headers={REQUEST_ID_HEADER: rid} if rid else None,
+        )
