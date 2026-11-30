@@ -34,7 +34,7 @@ export function ProductActions({ p }: { p: ProductDetail }) {
         </p>
         <p className="text-sm text-muted">Inclusive of taxes. Final price confirmed when we reply.</p>
       </div>
-      <p className={`inline-flex items-center gap-2 font-medium ${soldOut ? "text-muted" : "text-parrot"}`}>
+      <p data-testid="availability" className={`inline-flex items-center gap-2 font-medium ${soldOut ? "text-muted" : "text-parrot"}`}>
         <span className={`h-2 w-2 rounded-full ${soldOut ? "bg-muted" : "bg-parrot"}`} />
         {availabilityStateLabel[stateKey]}
         {availability === "made_to_order" && `, ${availabilityLabel.made_to_order.toLowerCase()}`}

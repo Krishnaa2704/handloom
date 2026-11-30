@@ -54,3 +54,59 @@ export function breadcrumbLd(items: { name: string; path: string }[]) {
     itemListElement: items.map((it, i) => ({ "@type": "ListItem", position: i + 1, name: it.name, item: absoluteUrl(it.path) })),
   };
 }
+
+type ProductLdInput = {
+  name: string; slug: string; sku: string; price: number | string; currency: string;
+  description?: string | null; images: string[]; brand: string;
+  /** Derived availability state from the API; never a stock count. */
+  state?: "available" | "limited" | "confirm" | "sold_out";
+  availability?: "in_stock" | "made_to_order" | "out_of_stock";
+  material?: string | null; color?: string | null; category?: string | null;
+};
+
+/**
+ * schema.org availability, mapped honestly. "confirm" (stock must be checked with the shop) has no
+ * truthful schema.org value, so availability is left out rather than claiming InStock.
+ */
+export function schemaAvailability(state?: ProductLdInput["state"], availability?: ProductLdInput["availability"]) {
+  switch (state) {
+    case "available":
+    case "limited":
+      return "https://schema.org/InStock";
+    case "sold_out":
+      return "https://schema.org/OutOfStock";
+    case "confirm":
+      return undefined;
+  }
+  if (availability === "in_stock") return "https://schema.org/InStock";
+  if (availability === "out_of_stock") return "https://schema.org/OutOfStock";
+  return undefined;
+}
+
+/** Product JSON-LD: no ratings or reviews (the shop does not collect them). */
+export function productLd(p: ProductLdInput) {
+  const url = absoluteUrl(`/sarees/${p.slug}`);
+  const availability = schemaAvailability(p.state, p.availability);
+  return {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: p.name,
+    sku: p.sku,
+    url,
+    ...(p.description ? { description: p.description.slice(0, 5000) } : {}),
+    ...(p.images.length ? { image: p.images } : {}),
+    brand: { "@type": "Brand", name: p.brand },
+    ...(p.category ? { category: p.category } : {}),
+    ...(p.material ? { material: p.material } : {}),
+    ...(p.color ? { color: p.color } : {}),
+    offers: {
+      "@type": "Offer",
+      url,
+      priceCurrency: p.currency || "INR",
+      // The API sends a decimal; format it, never compute with it.
+      price: String(p.price),
+      itemCondition: "https://schema.org/NewCondition",
+      ...(availability ? { availability } : {}),
+    },
+  };
+}
