@@ -47,8 +47,9 @@ cached long; private images only via short-lived signed links for staff).
 
 ## Owner decisions
 
-- 30 Nov 2026: admin keeps SMS two-step login. Firebase project on the Blaze (pay-as-you-go) plan with a budget alert;
-  expected SMS cost is small at pilot volume.
+- 30 Nov 2026: **zero cost for now.** Firebase stays on the free Spark plan, so admin SMS two-step login is off for the
+  pilot via the explicit `ADMIN_MFA_WAIVER=pilot-accepts-risk` setting (logged on every start). Re-enable with the
+  Blaze plan and a budget alert before the full launch.
 
 ## Go-live checklist (owner)
 

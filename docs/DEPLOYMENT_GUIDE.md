@@ -47,12 +47,16 @@ loaded in production.
 
 1. console.firebase.google.com → **Add project** (Google Analytics not needed).
 2. **Authentication → Get started → Sign-in method → Email/Password → Enable.**
-3. **Staff two-step verification (required).** The API refuses admin actions without it (`REQUIRE_ADMIN_MFA=true`
-   cannot be turned off in production). Firebase sends these codes by **SMS**, which needs the project on the
-   **Blaze (pay as you go)** plan: **Upgrade** in the console, add a billing account and set a **budget alert**
-   (Google Cloud console → Billing → Budgets) at a small amount. Then **Authentication → Settings → SMS
-   Multi-factor Authentication → Enable**, and under **SMS region policy** allow India (or your country).
-   Only staff sign-ins send SMS; customers do not.
+3. **Staff two-step verification.** Firebase sends staff login codes by **SMS**, which needs the **Blaze (pay as you
+   go)** plan.
+   - **Free pilot (owner's choice, 30 Nov 2026):** stay on the free Spark plan and run the pilot with admin two-step
+     login **off**: in Render set `REQUIRE_ADMIN_MFA=false` **and** `ADMIN_MFA_WAIVER=pilot-accepts-risk` (the API
+     refuses `false` without the waiver and logs a warning on every start). Use a long, unique admin password, keep
+     the number of admins small, and switch two-step back on before the full launch.
+   - **Full launch:** **Upgrade** to Blaze, add a billing account and a **budget alert** (Google Cloud console →
+     Billing → Budgets) at a small amount; **Authentication → Settings → SMS Multi-factor Authentication → Enable**
+     and allow only your countries under **SMS region policy**. Then set `REQUIRE_ADMIN_MFA=true` and delete
+     `ADMIN_MFA_WAIVER` in Render. Only staff sign-ins send SMS; customers do not.
 4. **Authentication → Settings → Authorized domains:** add the storefront domain after step 5 (the
    `handlooms-web.<your-subdomain>.workers.dev` host, and any custom domain later).
 5. **Project settings → General → Your apps → Add app → Web (`</>`)**, any nickname, no Hosting. Copy the config
@@ -81,6 +85,8 @@ loaded in production.
    | `FIREBASE_PROJECT_ID` | Firebase project ID |
    | `CORS_ORIGINS` | the storefront origin, e.g. `https://handlooms-web.<your-subdomain>.workers.dev` (no trailing slash). Not known yet? Enter a placeholder `https://example.com` and fix it after step 5. |
    | `STORE_EMAIL`, `WHATSAPP_NUMBER` | the shop's contact details (first defaults; editable later in admin Settings) |
+   | `REQUIRE_ADMIN_MFA` | `true` with SMS two-step (Blaze plan); `false` for the free pilot (step 3) |
+   | `ADMIN_MFA_WAIVER` | free pilot only: `pilot-accepts-risk`; leave empty when `REQUIRE_ADMIN_MFA=true` |
 
    Alternative for the Firebase key on code without `FIREBASE_SERVICE_ACCOUNT_JSON`: service → **Environment →
    Secret Files** → add `firebase.json` with the JSON content, and set `FIREBASE_CREDENTIALS_FILE=/etc/secrets/firebase.json`.
@@ -164,7 +170,7 @@ admin role in the database **once**:
    sign-in, but only once the email address is verified in Firebase.
    Render's free plan has no shell, which is why this runs from your computer. Close the terminal afterwards so the
    production `DATABASE_URL` does not linger.
-3. Open `https://<storefront>/admin/login`, sign in, enrol a phone for two-step verification.
+3. Open `https://<storefront>/admin/login` and sign in (with two-step on, you are asked to enrol a phone).
 4. Create worker accounts from the admin **Users** page (not with this command).
 
 ## 7. Smoke checklist

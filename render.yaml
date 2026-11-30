@@ -33,8 +33,12 @@ services:
         value: disabled
       - key: SEED_DEMO_USERS
         value: "false"
+      # Admin two-step login (SMS) needs Firebase's paid Blaze plan. Free pilot: REQUIRE_ADMIN_MFA=false
+      # and ADMIN_MFA_WAIVER=pilot-accepts-risk (both set in the dashboard). Full launch: true, waiver removed.
       - key: REQUIRE_ADMIN_MFA
-        value: "true"
+        sync: false
+      - key: ADMIN_MFA_WAIVER
+        sync: false
       - key: STORAGE_BACKEND
         value: cloudinary
       - key: LOG_FORMAT
