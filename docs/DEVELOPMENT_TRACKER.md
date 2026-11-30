@@ -40,6 +40,19 @@ Then Phase 6 (inventory locations, movements, transfers).
 
 ## Log
 
+### 2026-11-30 · Claude agent E · Production readiness (partial, branch `ws/e-platform`)
+
+- Done: production/staging start-up checks (`app/core/config.py`, `python -m app.core.config`), `AI_PROVIDER=disabled`;
+  request IDs, JSON logs with redaction, access log, `GET /ready` (`app/core/observability.py`, `readiness.py`);
+  rate limiter behind `RateLimitBackend` with `TRUSTED_PROXY_HOPS` (`app/core/ratelimit.py`); storage interface with a
+  Cloud Storage backend (`app/core/storage.py`, `STORAGE_BACKEND=gcs`); frontend CSP with per-request nonce
+  (`frontend/src/proxy.ts`, `src/lib/security-headers.ts`), Permissions-Policy, HSTS over HTTPS in production;
+  root layout now renders per request (needed for nonces).
+- Tests: backend 143 passed (75 new). Frontend lint and typecheck pass; build not run. Browser check (dev server,
+  Chromium): no CSP violations on `/`, a product page, `/sarees`, `/wishlist`.
+- Not done: GitHub Actions CI, Playwright suite, container hardening (non-root/HEALTHCHECK already existed;
+  entrypoint still seeds and migrates unconditionally), deployment/backup/security/architecture docs.
+
 ### 2026-11-29 · Claude · Reference study, 3D showroom, sample photos
 
 - `docs/REVERSE_ENGINEERING.md`: study of indianhandloomsandtextile.com.
