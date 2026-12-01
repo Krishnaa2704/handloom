@@ -36,10 +36,15 @@ if [[ "$tables" != "0" && "$force" != "1" ]]; then
   exit 1
 fi
 
+clean_opts=()
 if [[ "$force" == "1" ]]; then
   echo "--force: existing objects in the target will be dropped and replaced."
-  pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error --dbname="$url" "$file"
-else
-  pg_restore --no-owner --no-privileges --exit-on-error --dbname="$url" "$file"
+  clean_opts=(--clean --if-exists)
 fi
+# Convert the dump to SQL and apply it in one transaction (all or nothing). Newer pg_restore
+# versions emit settings that older servers reject (e.g. PostgreSQL 17 tools add
+# "SET transaction_timeout", unknown to a PostgreSQL 16 server), so those lines are dropped.
+pg_restore "${clean_opts[@]}" --no-owner --no-privileges --file=- "$file" \
+  | grep -v -E '^SET (transaction_timeout) ' \
+  | psql "$url" -X -q -v ON_ERROR_STOP=1 --single-transaction >/dev/null
 echo "Restore finished. Check it, e.g.: psql \"\$DATABASE_URL\" -c 'SELECT count(*) FROM products'"
