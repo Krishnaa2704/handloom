@@ -27,7 +27,7 @@ class VerifiedToken:
     uid: str
     email: str | None
     email_verified: bool
-    second_factor: str | None  # e.g. "phone" when the session passed MFA
+    second_factor: str | None  # e.g. "totp" when the session passed MFA
     claims: dict
 
 
@@ -160,3 +160,16 @@ class StaffAccountManager:
 
     def update_profile(self, uid: str, display_name: str) -> None:
         fb_auth.update_user(uid, display_name=display_name, app=get_firebase_app())
+
+    def revoke_sessions(self, uid: str) -> None:
+        """Sign the person out everywhere (no-op on the emulator, which has no revocation)."""
+        if not get_settings().firebase_auth_emulator_host:
+            fb_auth.revoke_refresh_tokens(uid, app=get_firebase_app())
+
+    def reset_mfa(self, uid: str) -> int:
+        """Remove every second factor (Identity Toolkit REST; the Admin SDK has no API for it)."""
+        from .identity_toolkit import IdentityToolkitClient
+
+        removed = IdentityToolkitClient.from_settings().reset_user_mfa(uid)
+        self.revoke_sessions(uid)
+        return removed

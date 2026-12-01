@@ -8,7 +8,7 @@ This guide puts Handlooms online on free plans:
 | API | **Render** free web service (`handlooms-api`) | FastAPI (`render.yaml`) |
 | Database | **Neon** free Postgres | catalogue, staff, enquiries |
 | Photos | **Cloudinary** free | stored images, CDN delivery |
-| Sign-in | **Firebase Authentication** | staff (with SMS two-step verification) and customers |
+| Sign-in | **Firebase Authentication with Identity Platform** (Spark, no billing) | staff (admins with mandatory authenticator-app two-step login) and customers |
 
 Request path: browser → Cloudflare Worker → `/api/*` rewrite → Render API → Neon. Photos: `/api/media/...` → API
 checks the image may be shown → redirect to Cloudinary.
@@ -47,12 +47,26 @@ loaded in production.
 
 1. console.firebase.google.com → **Add project** (Google Analytics not needed).
 2. **Authentication → Get started → Sign-in method → Email/Password → Enable.**
-3. **Staff two-step verification (required).** The API refuses admin actions without it (`REQUIRE_ADMIN_MFA=true`
-   cannot be turned off in production). Firebase sends these codes by **SMS**, which needs the project on the
-   **Blaze (pay as you go)** plan: **Upgrade** in the console, add a billing account and set a **budget alert**
-   (Google Cloud console → Billing → Budgets) at a small amount. Then **Authentication → Settings → SMS
-   Multi-factor Authentication → Enable**, and under **SMS region policy** allow India (or your country).
-   Only staff sign-ins send SMS; customers do not.
+3. **Two-step login (free, authenticator app).** See `docs/AUTHENTICATION.md` for the design.
+   1. **Authentication → Settings → Upgrade** to *Firebase Authentication with Identity Platform*. On the free Spark
+      plan this needs **no billing account** (limits: 3,000 daily active users; 1,000 verification and 150 password
+      reset emails a day). Do not add SMS: it is not used and would need billing.
+   2. After step 6 (service-account key), turn on authenticator-app (TOTP) codes **once** from your computer. Firebase
+      has no console switch for this; the command calls the project configuration API with the service account:
+
+      ```bash
+      cd backend   # with the backend's Python dependencies installed (see step 6 of "First admin")
+      export FIREBASE_PROJECT_ID=<project>
+      export FIREBASE_CREDENTIALS_FILE=/path/to/service-account.json   # or FIREBASE_SERVICE_ACCOUNT_JSON='{"type":...}'
+      python -m app.auth_setup enable-totp
+      python -m app.auth_setup status      # expect "TOTP: ENABLED (adjacent intervals 5)"
+      ```
+
+      Running it again is harmless. An error mentioning Identity Platform means 3.1 is not done yet; a 403 means the
+      key lacks the *Firebase Authentication Admin* role (the default Firebase Admin SDK service account has it).
+   3. In Render (step 4) keep `REQUIRE_ADMIN_MFA=true` and do **not** set `ADMIN_MFA_WAIVER`.
+   4. **Templates (optional):** Authentication → Templates lets you set the sender name for the verification and
+      password-reset emails.
 4. **Authentication → Settings → Authorized domains:** add the storefront domain after step 5 (the
    `handlooms-web.<your-subdomain>.workers.dev` host, and any custom domain later).
 5. **Project settings → General → Your apps → Add app → Web (`</>`)**, any nickname, no Hosting. Copy the config
@@ -81,6 +95,8 @@ loaded in production.
    | `FIREBASE_PROJECT_ID` | Firebase project ID |
    | `CORS_ORIGINS` | the storefront origin, e.g. `https://handlooms-web.<your-subdomain>.workers.dev` (no trailing slash). Not known yet? Enter a placeholder `https://example.com` and fix it after step 5. |
    | `STORE_EMAIL`, `WHATSAPP_NUMBER` | the shop's contact details (first defaults; editable later in admin Settings) |
+   | `REQUIRE_ADMIN_MFA` | `true` (admins use an authenticator app, step 3) |
+   | `ADMIN_MFA_WAIVER` | leave **unset** (an emergency switch only; not needed with authenticator apps) |
 
    Alternative for the Firebase key on code without `FIREBASE_SERVICE_ACCOUNT_JSON`: service → **Environment →
    Secret Files** → add `firebase.json` with the JSON content, and set `FIREBASE_CREDENTIALS_FILE=/etc/secrets/firebase.json`.
@@ -164,7 +180,15 @@ admin role in the database **once**:
    sign-in, but only once the email address is verified in Firebase.
    Render's free plan has no shell, which is why this runs from your computer. Close the terminal afterwards so the
    production `DATABASE_URL` does not linger.
-3. Open `https://<storefront>/admin/login`, sign in, enrol a phone for two-step verification.
+3. Open `https://<storefront>/admin/login` and sign in. First, confirm your email address (a link is emailed; a login
+   added in the Firebase console starts unverified, and admin access needs a verified email). Then set up two-step
+   login: install an authenticator app (Google Authenticator, Microsoft Authenticator, or a password manager with
+   one-time codes), scan the QR code and enter the 6-digit code. **Add a second authenticator** straight away (a
+   second phone or a password manager): Firebase has no backup codes.
+   - If an admin loses every authenticator, another admin resets it on the **Staff** page (*Reset two-step login*).
+   - If the only admin is locked out, run from your computer (same exports as above, plus `DATABASE_URL` for the
+     audit log): `python -m app.reset_mfa --email owner@example.com`. The person signs in with their password and
+     sets up an authenticator again.
 4. Create worker accounts from the admin **Users** page (not with this command).
 
 ## 7. Smoke checklist
@@ -174,11 +198,12 @@ Run on a phone on mobile data as well as on a computer.
 - [ ] `https://<api>/ready` → `ready`; `https://<storefront>/api/health` → `healthy` (rewrite works).
 - [ ] Home, `/sarees`, a product page, a collection and `/search?q=silk` load; no "waking up" message after the first visit.
 - [ ] Browser devtools console: no Content-Security-Policy errors on home, product page and `/admin/login`.
-- [ ] Admin: sign in with SMS code; add a product with a phone photo; approve it; it appears on `/sarees` with its photo
+- [ ] Admin: sign in with the authenticator-app code; add a product with a phone photo; approve it; it appears on `/sarees` with its photo
       (served from `res.cloudinary.com`).
 - [ ] Worker: sign in, submit a draft with a photo; it is **not** public until an admin approves it.
 - [ ] Enquiry form and WhatsApp button work; the enquiry shows in the admin console.
-- [ ] Customer sign-up sends the verification email; wishlist works after sign-in.
+- [ ] Customer sign-up sends the verification email; wishlist works after sign-in; "Forgot your password?" sends a reset email.
+- [ ] Worker without two-step login sees the "Protect your account" banner; Staff page *Reset two-step login* works on another account.
 - [ ] After 20+ idle minutes, the first visit shows "The shop is waking up, retrying…" and then the page, without a refresh.
 
 ## 8. Free-tier limits and how to watch them
@@ -191,7 +216,7 @@ Limits change; check each provider's pricing page. At the time of writing:
 | Render | 750 instance hours/month per workspace; sleeps after ~15 min idle; 512 MB RAM | Dashboard → Billing / service Metrics and Logs |
 | Neon | 0.5 GB storage per project; limited compute hours; compute suspends when idle | Project → Monitoring / Usage |
 | Cloudinary | monthly credits shared by storage, transformations and bandwidth | Dashboard → Usage |
-| Firebase Auth | email/password sign-ins free at pilot scale; **SMS is billed** (Blaze) | Google Cloud console → Billing (set a budget alert) |
+| Firebase Auth (Identity Platform, Spark) | 3,000 daily active users; emails per day: 1,000 verification, 150 password reset; TOTP two-step free; no SMS | Firebase console → Authentication → Usage |
 
 If Cloudflare logs show *exceeded CPU time limit* (error 1102) on busy pages, the free plan's CPU allowance is too
 small for that page: upgrade to Workers Paid (the code needs no change).
@@ -241,4 +266,5 @@ count is too low or high: set it to `1` or `3` in Render → Environment and wat
 - **No incremental cache:** every page is rendered per request (needed for CSP nonces), so `open-next.config.ts`
   configures no R2/KV cache. Nothing is served stale.
 - **Cold starts:** unless keep-warm is on, the first visitor after a quiet spell waits up to a minute.
-- **SMS two-step verification needs the Firebase Blaze plan** (small per-SMS charges).
+- **Two-step login has no backup codes** (Firebase TOTP). Recovery relies on a second authenticator, another admin,
+  or the owner's `python -m app.reset_mfa` (see step 6).

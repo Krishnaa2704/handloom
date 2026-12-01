@@ -1,36 +1,35 @@
 "use client";
 
 import {
-  type MultiFactorResolver,
   type User,
-  getMultiFactorResolver,
-  multiFactor,
   onIdTokenChanged,
-  PhoneAuthProvider,
-  PhoneMultiFactorGenerator,
-  RecaptchaVerifier,
+  sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut as fbSignOut,
-  type MultiFactorError,
 } from "firebase/auth";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 import { api, ApiError, type RequestOptions } from "./api";
 import { firebaseAuth } from "./firebase";
+import { mfaChallenge, type MfaChallenge } from "./two-step";
 import type { Me } from "./types";
 
-type Status = "loading" | "signed_out" | "needs_mfa" | "not_staff" | "ready" | "offline";
+type Status = "loading" | "signed_out" | "needs_verification" | "needs_mfa" | "not_staff" | "ready" | "offline";
 
 type AuthCtx = {
   status: Status;
   me: Me | null;
   user: User | null;
   problem: string | null;
-  signIn: (email: string, password: string) => Promise<{ resolver?: MultiFactorResolver }>;
-  sendSignInCode: (resolver: MultiFactorResolver, buttonId: string) => Promise<{ verificationId: string; phone: string }>;
-  finishSignInCode: (resolver: MultiFactorResolver, verificationId: string, code: string) => Promise<void>;
-  sendEnrolCode: (phone: string, buttonId: string) => Promise<string>;
-  finishEnrolCode: (verificationId: string, code: string) => Promise<void>;
+  /** Resolves with a challenge when the account has two-step login (enter a code next). */
+  signIn: (email: string, password: string) => Promise<{ mfa?: MfaChallenge }>;
+  resetPassword: (email: string) => Promise<void>;
+  sendVerification: () => Promise<void>;
+  /** Reload the Firebase account after the person clicked the verification link. */
+  checkVerified: () => Promise<boolean>;
+  /** Refresh the session after enrolling an authenticator; true once two-step is satisfied. */
+  afterEnrol: () => Promise<boolean>;
   signOut: () => Promise<void>;
   call: <T>(path: string, opts?: Omit<RequestOptions, "token">) => Promise<T>;
   refresh: () => Promise<void>;
@@ -46,11 +45,8 @@ export function friendlyAuthError(err: unknown): string {
     "auth/user-not-found": "Email or password is incorrect.",
     "auth/user-disabled": "This account has been disabled. Ask an admin to re-enable it.",
     "auth/too-many-requests": "Too many attempts. Wait a few minutes and try again.",
-    "auth/invalid-verification-code": "That code is wrong. Check it and try again.",
-    "auth/code-expired": "That code has expired. Send a new one.",
-    "auth/invalid-phone-number": "Enter the phone number with country code, for example +91 98765 43210.",
-    "auth/second-factor-already-in-use": "This phone number is already set up for this account.",
-    "auth/requires-recent-login": "Sign in again before setting up two-step verification.",
+    "auth/invalid-verification-code": "That code is wrong or has expired. Enter the current code from your app.",
+    "auth/requires-recent-login": "Sign in again before changing two-step login.",
     "auth/network-request-failed": "Can't reach the sign-in service. Check that the Firebase emulator is running.",
     "auth/unverified-email": "This account's email isn't verified yet.",
   };
@@ -64,7 +60,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [status, setStatus] = useState<Status>("loading");
   const [problem, setProblem] = useState<string | null>(null);
-  const verifier = useRef<RecaptchaVerifier | null>(null);
 
   const loadMe = useCallback(async (u: User | null) => {
     if (!u) {
@@ -73,11 +68,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     try {
-      const token = await u.getIdToken();
+      // Verified since this token was issued (link opened elsewhere): use a fresh token with the new claim.
+      const stale = u.emailVerified && !(await u.getIdTokenResult()).claims.email_verified;
+      const token = await u.getIdToken(stale);
       const profile = await api<Me>("/auth/me", { token });
       setMe(profile);
       setProblem(null);
-      setStatus(profile.mfa_required && !profile.mfa_passed ? "needs_mfa" : "ready");
+      setStatus(
+        !profile.email_verified ? "needs_verification" : profile.mfa_required && !profile.mfa_passed ? "needs_mfa" : "ready",
+      );
     } catch (err) {
       setMe(null);
       if (err instanceof ApiError && err.status === 403) {
@@ -100,12 +99,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   }, [loadMe]);
 
-  const getVerifier = useCallback((buttonId: string) => {
-    verifier.current?.clear();
-    verifier.current = new RecaptchaVerifier(firebaseAuth(), buttonId, { size: "invisible" });
-    return verifier.current;
-  }, []);
-
   const value = useMemo<AuthCtx>(() => ({
     status,
     me,
@@ -116,39 +109,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await signInWithEmailAndPassword(firebaseAuth(), email.trim(), password);
         return {};
       } catch (err) {
-        if ((err as { code?: string }).code === "auth/multi-factor-auth-required") {
-          return { resolver: getMultiFactorResolver(firebaseAuth(), err as MultiFactorError) };
-        }
+        const mfa = mfaChallenge(firebaseAuth(), err);
+        if (mfa) return { mfa };
         throw err;
       }
     },
-    async sendSignInCode(resolver, buttonId) {
-      const hint = resolver.hints.find((h) => h.factorId === PhoneMultiFactorGenerator.FACTOR_ID) ?? resolver.hints[0];
-      const provider = new PhoneAuthProvider(firebaseAuth());
-      const verificationId = await provider.verifyPhoneNumber(
-        { multiFactorHint: hint, session: resolver.session },
-        getVerifier(buttonId),
-      );
-      return { verificationId, phone: (hint as { phoneNumber?: string }).phoneNumber ?? "" };
+    async resetPassword(email) {
+      try {
+        await sendPasswordResetEmail(firebaseAuth(), email.trim());
+      } catch (err) {
+        // Neutral answer either way: never reveal whether an account exists for this email.
+        const code = (err as { code?: string }).code;
+        if (code !== "auth/user-not-found" && code !== "auth/invalid-email") throw err;
+      }
     },
-    async finishSignInCode(resolver, verificationId, code) {
-      const cred = PhoneAuthProvider.credential(verificationId, code.trim());
-      await resolver.resolveSignIn(PhoneMultiFactorGenerator.assertion(cred));
-    },
-    async sendEnrolCode(phone, buttonId) {
+    async sendVerification() {
       const u = firebaseAuth().currentUser;
-      if (!u) throw new Error("Sign in first.");
-      const session = await multiFactor(u).getSession();
-      const provider = new PhoneAuthProvider(firebaseAuth());
-      return provider.verifyPhoneNumber({ phoneNumber: phone, session }, getVerifier(buttonId));
+      if (u) await sendEmailVerification(u);
     },
-    async finishEnrolCode(verificationId, code) {
+    async checkVerified() {
       const u = firebaseAuth().currentUser;
-      if (!u) throw new Error("Sign in first.");
-      const cred = PhoneAuthProvider.credential(verificationId, code.trim());
-      await multiFactor(u).enroll(PhoneMultiFactorGenerator.assertion(cred), "Phone");
+      if (!u) return false;
+      await u.reload();
+      if (!u.emailVerified) return false;
+      await u.getIdToken(true); // onIdTokenChanged reloads /auth/me with the new claim
+      return true;
+    },
+    async afterEnrol() {
+      const u = firebaseAuth().currentUser;
+      if (!u) return false;
       await u.getIdToken(true);
+      const profile = await api<Me>("/auth/me", { token: await u.getIdToken() });
       await loadMe(u);
+      return !profile.mfa_required || profile.mfa_passed;
     },
     async signOut() {
       await fbSignOut(firebaseAuth());
@@ -160,12 +153,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return await api<T>(path, { ...opts, token });
       } catch (err) {
         if (err instanceof ApiError && err.code === "mfa_required") setStatus("needs_mfa");
+        if (err instanceof ApiError && err.code === "email_unverified") setStatus("needs_verification");
         if (err instanceof ApiError && err.status === 401) setStatus("signed_out");
         throw err;
       }
     },
     refresh: () => loadMe(firebaseAuth().currentUser),
-  }), [status, me, user, problem, getVerifier, loadMe]);
+  }), [status, me, user, problem, loadMe]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

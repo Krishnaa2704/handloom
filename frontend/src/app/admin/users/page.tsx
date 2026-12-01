@@ -58,6 +58,16 @@ function StaffRow({ u, onDone, isMe }: { u: Staff; onDone: () => void; isMe: boo
           const pw = prompt(`New temporary password for ${u.full_name} (10+ characters, letters and numbers)`);
           if (pw) void update({ password: pw });
         }}>Reset password</Button>
+        {!isMe && u.has_login && (
+          <Button variant="ghost" disabled={busy} onClick={() => {
+            if (!confirm(`Reset two-step login for ${u.full_name}? Their authenticator apps stop working and they set one up again at next sign-in. Only do this if you have confirmed who is asking (for example, they lost their phone).`)) return;
+            void run(async () => {
+              await call(`/admin/users/${u.id}/reset-mfa`, { method: "POST" });
+              alert(`Two-step login reset for ${u.full_name}. They are signed out and will set up an authenticator at next sign-in.`);
+              onDone();
+            });
+          }}>Reset two-step login</Button>
+        )}
         <ErrorNote error={error} />
       </td>
     </tr>
@@ -83,7 +93,7 @@ export default function UsersPage() {
             </table>
           </div>
         )}
-        <p className="text-sm text-muted">Admins must set up two-step verification with their phone the first time they sign in.</p>
+        <p className="text-sm text-muted">Admins must set up two-step login with an authenticator app the first time they sign in; contributors are encouraged to. If someone loses their authenticator, use &ldquo;Reset two-step login&rdquo; (you can&rsquo;t reset your own; ask another admin).</p>
       </div>
     </>
   );

@@ -20,6 +20,9 @@ DEFAULT_MEDIA_SIGNING_SECRET = "change-me-in-production-please"
 DEPLOYED_ENVIRONMENTS = ("staging", "production")
 
 
+ADMIN_MFA_WAIVER_VALUE = "pilot-accepts-risk"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env", env_file_encoding="utf-8", extra="ignore"
@@ -59,6 +62,11 @@ class Settings(BaseSettings):
     # without files. Takes precedence over the file. Never logged.
     firebase_service_account_json: str | None = Field(default=None, repr=False)
     require_admin_mfa: bool = True
+    # Admins sign in with an authenticator-app code (TOTP, free on Firebase's Spark plan).
+    # Deployed environments refuse REQUIRE_ADMIN_MFA=false unless the owner explicitly accepts the
+    # risk by setting ADMIN_MFA_WAIVER to exactly ADMIN_MFA_WAIVER_VALUE (emergency only; not needed
+    # with authenticator apps). Logged as a warning on every start.
+    admin_mfa_waiver: str | None = None
 
     # --- Demo bootstrap (development only) ---
     seed_demo_users: bool = True
@@ -238,8 +246,12 @@ def deployment_problems(s: Settings) -> list[str]:
         problems.append("DATABASE_URL is not a valid database URL")
     elif default_db:
         problems.append("DATABASE_URL uses a default password (postgres:postgres); use the Cloud SQL user's own password")
-    if not s.require_admin_mfa:
-        problems.append("REQUIRE_ADMIN_MFA must be true: admin accounts need two-step verification")
+    if not s.require_admin_mfa and s.admin_mfa_waiver != ADMIN_MFA_WAIVER_VALUE:
+        problems.append(
+            "REQUIRE_ADMIN_MFA must be true: admin accounts need two-step verification "
+            "with an authenticator app; enable it once with `python -m app.auth_setup enable-totp` "
+            f"(emergency only: ADMIN_MFA_WAIVER={ADMIN_MFA_WAIVER_VALUE} accepts the risk)"
+        )
     if s.sql_echo:
         problems.append("SQL_ECHO must be false: it writes query parameters (customer details) to the logs")
     if s.storage_backend == "gcs" and not s.gcs_bucket:
@@ -265,6 +277,11 @@ def deployment_problems(s: Settings) -> list[str]:
 def deployment_warnings(s: Settings) -> list[str]:
     """Settings that work but deserve attention when deployed (logged at start-up)."""
     warnings: list[str] = []
+    if not s.require_admin_mfa:
+        warnings.append(
+            "Admin two-step verification is OFF (ADMIN_MFA_WAIVER): a leaked admin password gives full access. "
+            "Set REQUIRE_ADMIN_MFA=true; admins use an authenticator app (docs/AUTHENTICATION.md)."
+        )
     if s.storage_backend == "local":
         warnings.append(
             "STORAGE_BACKEND=local: uploaded photos are lost when the container is replaced unless "

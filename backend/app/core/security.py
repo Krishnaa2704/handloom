@@ -44,6 +44,16 @@ class CurrentUser:
     def mfa_passed(self) -> bool:
         return bool(self.token.second_factor)
 
+    @property
+    def mfa_enrolled(self) -> bool:
+        # Firebase asks every enrolled user for the second factor at each sign-in, so a session
+        # without one means nothing is enrolled (or it was reset since this sign-in).
+        return self.mfa_passed
+
+    @property
+    def email_verified(self) -> bool:
+        return bool(self.token.email_verified)
+
 
 def _unauthorized(message: str = "Sign in to continue") -> AppError:
     return AppError(401, "unauthorized", message)
@@ -82,13 +92,21 @@ def get_current_user(
 
 
 def require_roles(*roles: RoleName):
-    """Require at least one of the given roles. Admin access also requires MFA."""
+    """Require at least one of the given roles.
+
+    Admin access also requires a verified email and, with REQUIRE_ADMIN_MFA (the default), a
+    session that passed the second factor (TOTP authenticator app).
+    """
 
     def dependency(current: CurrentUser = Depends(get_current_user)) -> CurrentUser:
         allowed = [r for r in roles if current.user.has_role(r)]
         if not allowed:
             raise AppError(403, "forbidden", "You do not have permission to do this")
-        # If the caller is only allowed through the admin role, enforce MFA.
+        # If the caller is only allowed through the admin role, enforce email verification and MFA.
+        if allowed == [RoleName.ADMIN] and not current.email_verified:
+            raise AppError(
+                403, "email_unverified", "Admin access needs a verified email address. Verify it and sign in again."
+            )
         if allowed == [RoleName.ADMIN] and get_settings().require_admin_mfa and not current.mfa_passed:
             raise AppError(
                 403, "mfa_required", "Admin access needs two-step verification. Complete it to continue."

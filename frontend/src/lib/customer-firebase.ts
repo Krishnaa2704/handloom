@@ -19,6 +19,7 @@ export {
   signOut,
   type User,
 } from "firebase/auth";
+export { mfaChallenge, type MfaChallenge } from "./two-step";
 
 const APP_NAME = "customer";
 let auth: Auth | null = null;

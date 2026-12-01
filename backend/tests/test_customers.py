@@ -17,11 +17,13 @@ FORM = {"name": "Meera Rao", "email": "meera@example.com"}
 
 
 class CustomerVerifier(FakeVerifier):
-    """Same tokens as FakeVerifier, plus an unverified email `<uid>@example.com`."""
+    """Same tokens as FakeVerifier, plus an email `<uid>@example.com` (unverified for customers)."""
 
     def verify(self, token: str) -> VerifiedToken:
         t = super().verify(token)
         t.email = f"{t.uid}@example.com"
+        if t.uid not in {"admin", "admin2", "both", "worker", "worker2", "disabled"}:
+            t.email_verified = False  # customers start unverified; staff tokens stay as FakeVerifier made them
         return t
 
 

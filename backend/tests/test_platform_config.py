@@ -144,3 +144,17 @@ def test_ai_disabled_refuses_new_jobs(client, world, monkeypatch):
     monkeypatch.setattr(jobs, "get_settings", lambda: get_settings().model_copy(update={"ai_provider": "disabled"}))
     r = client.post("/admin/ai/generate", headers=ADMIN, json={"product_id": 1, "source_image_id": 1})
     assert r.status_code == 503 and r.json()["error"]["code"] == "ai_disabled"
+
+
+def test_admin_mfa_off_needs_explicit_pilot_waiver():
+    """Production refuses admin login without two-step verification unless the risk is explicitly accepted."""
+    from app.core.config import ADMIN_MFA_WAIVER_VALUE
+
+    refused = deployment_problems(make(require_admin_mfa=False))
+    assert any("REQUIRE_ADMIN_MFA" in p for p in refused)
+    assert any("REQUIRE_ADMIN_MFA" in p for p in deployment_problems(make(require_admin_mfa=False, admin_mfa_waiver="yes")))
+
+    waived = make(require_admin_mfa=False, admin_mfa_waiver=ADMIN_MFA_WAIVER_VALUE)
+    assert not any("REQUIRE_ADMIN_MFA" in p for p in deployment_problems(waived))
+    assert any("two-step verification is OFF" in w for w in deployment_warnings(waived))
+    assert not any("two-step" in w for w in deployment_warnings(make()))

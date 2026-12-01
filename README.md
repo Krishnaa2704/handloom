@@ -7,7 +7,7 @@ A handloom saree store and content-management system: a public storefront, a sta
 | Frontend | Next.js 16.4 (App Router), React 19, TypeScript, Tailwind CSS v4 |
 | Backend | Python, FastAPI, SQLAlchemy 2, Alembic, Pillow |
 | Database | PostgreSQL (Docker Compose) |
-| Auth | Firebase Authentication (local emulator by default), SMS two-step verification for admins |
+| Auth | Firebase Authentication with Identity Platform (local emulator by default); authenticator-app (TOTP) two-step login, mandatory for admins (`docs/AUTHENTICATION.md`) |
 | AI | Job queue with a mock generator; a real provider plugs in later |
 
 There is no online payment. Shoppers save sarees to a wishlist and send an enquiry by form or WhatsApp; every enquiry appears in the admin console.
@@ -72,7 +72,7 @@ npm.cmd run dev
 
 These accounts are created automatically in the emulator whenever the backend starts.
 
-**Admin two-step verification.** The first admin sign-in asks for a mobile number (any number, e.g. `+91 90000 00001`). The emulator does not send real SMS. Click **"Development: fill in the code from the Firebase emulator"**, or copy the code from the emulator's console output. Later sign-ins ask for a code the same way.
+**Two-step login locally.** The Firebase Auth emulator does not support authenticator apps (TOTP), so local development runs with `REQUIRE_ADMIN_MFA=false` (set in `backend/.env.example` and `docker-compose.yml`; staging and production refuse it). The "Two-step login" page still opens, but setting up an authenticator fails against the emulator; test that against a real Firebase project. Verification and password-reset emails are not sent: their links are listed at `http://localhost:9099/emulator/v1/projects/demo-handlooms/oobCodes`.
 
 The emulator keeps accounts and enrolments in `firebase/data` (or the `authdata` Docker volume). To start over, stop the emulator and delete that folder; the backend recreates the demo logins on its next start.
 
@@ -184,7 +184,7 @@ Older notes (phase 9):
 - **Rate limiting:** the limiter is in memory per process; use Redis or the API gateway when running more than one instance.
 - **Backups:** automated daily database backups with point-in-time recovery; back up the media bucket.
 - **Monitoring:** structured logs to your platform; error tracking (e.g. Sentry) on both apps; uptime check on `/health`.
-- **Frontend hardening:** a Content-Security-Policy header, and the reCAPTCHA domain for phone verification.
+- **Frontend hardening:** a Content-Security-Policy header (two-step login uses authenticator apps, so no reCAPTCHA or SMS hosts are allowed).
 - **Data:** sample images are generated illustrations; replace them with real photographs before launch (`python -m app.seed --reset` only in development).
 
 ## 11. Project layout
