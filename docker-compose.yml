@@ -54,6 +54,8 @@ services:
       CORS_ORIGINS: http://localhost:3000
       FIREBASE_PROJECT_ID: demo-handlooms
       FIREBASE_AUTH_EMULATOR_HOST: firebase:9099
+      # The Auth emulator has no authenticator-app (TOTP) support, so admin two-step login is off locally.
+      REQUIRE_ADMIN_MFA: "false"
       MEDIA_ROOT: /app/uploads
       MEDIA_SIGNING_SECRET: docker-dev-secret-change-me-please
       AI_PROVIDER: mock

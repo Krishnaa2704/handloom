@@ -33,8 +33,8 @@ services:
         value: disabled
       - key: SEED_DEMO_USERS
         value: "false"
-      # Admin two-step login (SMS) needs Firebase's paid Blaze plan. Free pilot: REQUIRE_ADMIN_MFA=false
-      # and ADMIN_MFA_WAIVER=pilot-accepts-risk (both set in the dashboard). Full launch: true, waiver removed.
+      # Admin two-step login uses authenticator apps (TOTP, free on Spark with Identity Platform):
+      # set REQUIRE_ADMIN_MFA=true and leave ADMIN_MFA_WAIVER unset (docs/AUTHENTICATION.md).
       - key: REQUIRE_ADMIN_MFA
         sync: false
       - key: ADMIN_MFA_WAIVER

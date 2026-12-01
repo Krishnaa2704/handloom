@@ -119,7 +119,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <main className="min-w-0 px-4 py-8 sm:px-8">
         {me && !me.mfa_enrolled && <TwoStepBanner uid={me.id} />}
         {children}
-        <button onClick={() => signOut()} className="mt-10 text-sm text-muted underline lg:hidden">Sign out</button>
+        <div className="mt-10 flex gap-4 text-sm text-muted lg:hidden">
+          <Link href="/admin/mfa" className="underline">Two-step login</Link>
+          <button onClick={() => signOut()} className="underline">Sign out</button>
+        </div>
       </main>
     </div>
   );
