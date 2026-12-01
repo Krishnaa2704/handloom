@@ -40,6 +40,20 @@ Every agent updates this file after each completed module. Newest entries go at 
 
 ## Log
 
+### 2026-12-01 · Claude (integrator) · Live pilot deployment with the owner
+
+- **Live:** Neon (Singapore), Cloudinary (free), Firebase `handloom-fdd19` on Spark with Identity Platform and TOTP
+  enabled, Render `handlooms-api-vxb8.onrender.com` (`/ready`: migrations current), Cloudflare
+  `handlooms-web.swarnagirihandlooms.workers.dev`. First admin created with `app.create_admin`; admin signed in.
+- **Real-world gaps found and fixed:** (1) CI red on GitHub: PostgreSQL 17 client tools vs a 16 server broke the restore
+  script, now version-tolerant and CI on PostgreSQL 17; (2) Render rejected a quoted/`psql`-prefixed Neon string: quotes
+  stripped, clearer error; (3) Windows: PowerShell blocks `npm.ps1` (use `npm.cmd`), `next build` crashed with status 134
+  until `NODE_OPTIONS=--max-old-space-size=4096`; (4) local `backend/.env` emulator settings hijacked the owner CLIs:
+  move it aside while running them; (5) sign-in looped on `/api/auth/me` 401 because Render's `FIREBASE_PROJECT_ID` did
+  not match the project; the API now refuses to start when it differs from the service account's `project_id`.
+- **Next:** owner enrols TOTP (+ backup authenticator), adds first sarees and a worker, runs the smoke checklist on a
+  phone; merge PR #3; document the Windows notes in the deployment guide.
+
 ### 2026-12-01 · Claude agent J · Zero-cost authentication: authenticator-app two-step login (branch `ws/j-auth`)
 
 - Implements `docs/AUTHENTICATION.md`: Firebase Authentication with Identity Platform on Spark, TOTP two-step login

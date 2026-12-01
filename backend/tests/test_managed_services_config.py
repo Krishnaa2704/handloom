@@ -136,3 +136,24 @@ def test_backup_and_restore_scripts(tmp_path):
         with admin.connect() as conn:
             conn.execute(text(f'DROP DATABASE IF EXISTS "{target.database}" WITH (FORCE)'))
         admin.dispose()
+
+
+def test_database_url_pasted_with_quotes_is_accepted():
+    from app.core.config import normalize_database_url
+
+    raw = "postgresql://u:pw@ep-x.aws.neon.tech/neondb?sslmode=require"
+    for pasted in (f"'{raw}'", f'"{raw}"', f"  '{raw}'\n"):
+        assert normalize_database_url(pasted) == "postgresql+psycopg2://u:pw@ep-x.aws.neon.tech/neondb?sslmode=require"
+
+
+def test_firebase_project_id_must_match_service_account():
+    import json
+
+    from app.core.config import Settings, deployment_problems
+
+    key = json.dumps({"type": "service_account", "project_id": "handloom-fdd19", "private_key": "-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n", "client_email": "a@handloom-fdd19.iam.gserviceaccount.com"})
+    base = dict(_env_file=None, environment="production", firebase_service_account_json=key)
+    wrong = deployment_problems(Settings(**base, firebase_project_id="handloom"))
+    assert any("does not match the service account" in p for p in wrong)
+    right = deployment_problems(Settings(**base, firebase_project_id="handloom-fdd19"))
+    assert not any("does not match the service account" in p for p in right)
