@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/lib/auth";
 
@@ -56,11 +56,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
       router.replace(leaving.current ? "/admin/login" : `/admin/login?next=${encodeURIComponent(pathname)}`);
       leaving.current = false;
     }
-    if (status === "needs_mfa") router.replace("/admin/mfa");
+    if (status === "needs_mfa" || status === "needs_verification") router.replace("/admin/mfa");
   }, [status, open, pathname, router]);
 
   if (open) return <>{children}</>;
-  if (status === "loading" || status === "signed_out" || status === "needs_mfa") {
+  if (status === "loading" || status === "signed_out" || status === "needs_mfa" || status === "needs_verification") {
     return <div className="grid min-h-screen place-items-center"><Spinner label="Checking your session" /></div>;
   }
   if (status === "not_staff" || status === "offline") {
@@ -109,6 +109,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className="hidden border-t border-white/15 px-5 py-4 text-sm lg:block">
           <p className="font-semibold">{me?.full_name}</p>
           <p className="text-white/60">{me?.roles.join(", ")}{me?.mfa_passed ? ", two-step on" : ""}</p>
+          <Link href="/admin/mfa" className="text-zari-light hover:underline">Two-step login</Link>
           <div className="mt-2 flex gap-3">
             <Link href="/" className="text-zari-light hover:underline">View store</Link>
             <button onClick={() => signOut()} className="text-zari-light hover:underline">Sign out</button>
@@ -116,9 +117,52 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
       <main className="min-w-0 px-4 py-8 sm:px-8">
+        {me && !me.mfa_enrolled && <TwoStepBanner uid={me.id} />}
         {children}
         <button onClick={() => signOut()} className="mt-10 text-sm text-muted underline lg:hidden">Sign out</button>
       </main>
+    </div>
+  );
+}
+
+const BANNER_KEY = (id: number) => `handlooms.two-step-banner.${id}`;
+const BANNER_SNOOZE_DAYS = 14;
+
+/** Workers: two-step login is recommended, not required. Dismissing hides it for two weeks. */
+function TwoStepBanner({ uid }: { uid: number }) {
+  const [hidden, setHidden] = useState(true);
+  useEffect(() => {
+    let until = 0;
+    try {
+      until = Number(localStorage.getItem(BANNER_KEY(uid)) ?? 0) || 0;
+    } catch {
+      /* storage blocked: show the banner */
+    }
+    const t = setTimeout(() => setHidden(until > Date.now()), 0);
+    return () => clearTimeout(t);
+  }, [uid]);
+  if (hidden) return null;
+  return (
+    <div role="status" className="mb-6 flex flex-wrap items-center gap-3 rounded-lg border border-zari/40 bg-white px-4 py-3 text-sm shadow-sm">
+      <p className="min-w-0 flex-1">
+        <strong>Protect your account:</strong> turn on two-step login with a free authenticator app, so a stolen password
+        isn&rsquo;t enough to sign in.
+      </p>
+      <Link href="/admin/mfa" className="rounded-md bg-ink px-3 py-1.5 font-semibold text-white hover:bg-neel">Set up</Link>
+      <button
+        type="button"
+        className="text-muted underline"
+        onClick={() => {
+          try {
+            localStorage.setItem(BANNER_KEY(uid), String(Date.now() + BANNER_SNOOZE_DAYS * 86400_000));
+          } catch {
+            /* ignore */
+          }
+          setHidden(true);
+        }}
+      >
+        Not now
+      </button>
     </div>
   );
 }

@@ -57,6 +57,7 @@ export type SiteInfo = {
 export type Me = {
   id: number; email: string; full_name: string; roles: string[];
   is_admin: boolean; is_worker: boolean; mfa_passed: boolean; mfa_required: boolean;
+  mfa_enrolled: boolean; email_verified: boolean;
 };
 export type UserRef = { id: number; full_name: string; email: string };
 

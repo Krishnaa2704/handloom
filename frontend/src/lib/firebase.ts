@@ -20,16 +20,7 @@ export function firebaseAuth(): Auth {
       });
   auth = getAuth(app);
   if (emulatorUrl) {
-    // Also switches reCAPTCHA to a test verifier, so SMS codes work offline.
     connectAuthEmulator(auth, emulatorUrl, { disableWarnings: true });
   }
   return auth;
-}
-
-/** Development helper: read the SMS code the emulator "sent" for this verification. */
-export async function emulatorCode(verificationId: string): Promise<string | null> {
-  if (!emulatorUrl || !verificationId) return null;
-  const res = await fetch(`${emulatorUrl}/emulator/v1/projects/${firebaseProjectId}/verificationCodes`);
-  const data = (await res.json()) as { verificationCodes?: { code: string; sessionInfo: string }[] };
-  return (data.verificationCodes ?? []).find((c) => c.sessionInfo === verificationId)?.code ?? null;
 }

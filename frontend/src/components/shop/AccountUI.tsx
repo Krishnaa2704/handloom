@@ -4,7 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 
+import { TotpCodeForm } from "@/components/auth/TotpCodeForm";
 import { friendlyCustomerError, useCustomer } from "@/lib/customer-auth";
+import type { MfaChallenge } from "@/lib/two-step";
 
 export const CONSENT_TEXT =
   "Send me occasional news about new sarees and offers by email or WhatsApp. This is optional: we reply to your " +
@@ -14,6 +16,7 @@ const NAV = [
   ["/account", "Overview"],
   ["/account/profile", "Profile"],
   ["/account/enquiries", "My enquiries"],
+  ["/account/security", "Sign-in security"],
   ["/account/privacy", "Privacy"],
 ] as const;
 
@@ -49,6 +52,7 @@ export function SignInPanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
+  const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
 
   async function guard(fn: () => Promise<void>) {
     setBusy(true);
@@ -80,6 +84,9 @@ export function SignInPanel() {
             </button>
           ))}
         </div>
+        {challenge ? (
+          <TotpCodeForm challenge={challenge} cancelLabel="Back to sign in" onCancel={() => setChallenge(null)} onDone={() => setChallenge(null)} />
+        ) : (
         <form
           className="space-y-4"
           onSubmit={(e) => {
@@ -96,7 +103,10 @@ export function SignInPanel() {
               if (password.length < 8) return setError("Choose a longer password (at least 8 characters).");
               void guard(() => register({ name: String(f.get("name") ?? ""), email, password, consent: f.get("consent") === "on" }));
             } else {
-              void guard(() => signIn(email, password));
+              void guard(async () => {
+                const res = await signIn(email, password);
+                if (res.mfa) setChallenge(res.mfa);
+              });
             }
           }}
         >
@@ -131,12 +141,13 @@ export function SignInPanel() {
             {busy ? "Please wait…" : mode === "register" ? "Create account" : mode === "reset" ? "Send reset link" : "Sign in"}
           </button>
           {mode === "signin" && (
-            <button type="button" className="text-sm text-muted underline" onClick={() => setMode("reset")}>Forgot your password?</button>
+            <button type="button" className="text-sm text-muted underline" onClick={() => { setMode("reset"); setError(""); }}>Forgot your password?</button>
           )}
           {mode === "reset" && (
             <button type="button" className="text-sm text-muted underline" onClick={() => setMode("signin")}>Back to sign in</button>
           )}
         </form>
+        )}
       </div>
       <div className="rounded-lg bg-mist p-6 text-muted">
         <p className="display text-2xl text-ink">An account is optional</p>

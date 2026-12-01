@@ -184,7 +184,7 @@ Older notes (phase 9):
 - **Rate limiting:** the limiter is in memory per process; use Redis or the API gateway when running more than one instance.
 - **Backups:** automated daily database backups with point-in-time recovery; back up the media bucket.
 - **Monitoring:** structured logs to your platform; error tracking (e.g. Sentry) on both apps; uptime check on `/health`.
-- **Frontend hardening:** a Content-Security-Policy header, and the reCAPTCHA domain for phone verification.
+- **Frontend hardening:** a Content-Security-Policy header (two-step login uses authenticator apps, so no reCAPTCHA or SMS hosts are allowed).
 - **Data:** sample images are generated illustrations; replace them with real photographs before launch (`python -m app.seed --reset` only in development).
 
 ## 11. Project layout
