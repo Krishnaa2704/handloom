@@ -136,3 +136,11 @@ def test_backup_and_restore_scripts(tmp_path):
         with admin.connect() as conn:
             conn.execute(text(f'DROP DATABASE IF EXISTS "{target.database}" WITH (FORCE)'))
         admin.dispose()
+
+
+def test_database_url_pasted_with_quotes_is_accepted():
+    from app.core.config import normalize_database_url
+
+    raw = "postgresql://u:pw@ep-x.aws.neon.tech/neondb?sslmode=require"
+    for pasted in (f"'{raw}'", f'"{raw}"', f"  '{raw}'\n"):
+        assert normalize_database_url(pasted) == "postgresql+psycopg2://u:pw@ep-x.aws.neon.tech/neondb?sslmode=require"
