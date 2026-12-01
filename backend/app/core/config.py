@@ -274,9 +274,18 @@ def deployment_problems(s: Settings) -> list[str]:
         from .firebase import parse_service_account
 
         try:
-            parse_service_account(s.firebase_service_account_json)
+            account = parse_service_account(s.firebase_service_account_json)
         except ValueError as exc:
             problems.append(f"FIREBASE_SERVICE_ACCOUNT_JSON: {exc}")
+        else:
+            # Found on the first live sign-in: a project ID that doesn't match the key makes every
+            # staff token fail verification (endless 401 at sign-in) instead of failing at start-up.
+            key_project = account.get("project_id")
+            if key_project and key_project != (s.firebase_project_id or "").strip():
+                problems.append(
+                    f"FIREBASE_PROJECT_ID ({s.firebase_project_id!r}) does not match the service account's "
+                    f"project_id ({key_project!r}); every sign-in would be rejected"
+                )
     return problems
 
 
