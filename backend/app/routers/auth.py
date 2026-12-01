@@ -20,4 +20,6 @@ def me(current: CurrentUser = Depends(get_current_user)):
         is_worker=current.is_worker,
         mfa_passed=current.mfa_passed,
         mfa_required=current.is_admin and get_settings().require_admin_mfa,
+        mfa_enrolled=current.mfa_enrolled,
+        email_verified=current.email_verified,
     )

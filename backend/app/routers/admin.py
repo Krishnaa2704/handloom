@@ -297,6 +297,13 @@ def update_user(user_id: int, data: StaffUpdate, request: Request, db: Session =
     return user_svc.staff_out(user_svc.update_staff(db, user_id, data, current, request))
 
 
+@router.post("/users/{user_id}/reset-mfa", status_code=204)
+def reset_user_mfa(user_id: int, request: Request, db: Session = Depends(get_db), current: CurrentUser = Admin):
+    """Remove another staff member's two-step login (lost authenticator). They enrol again at next sign-in."""
+    user_svc.reset_staff_mfa(db, user_id, current, request)
+    return Response(status_code=204)
+
+
 @router.get("/roles", response_model=list[dict])
 def roles(db: Session = Depends(get_db), current: CurrentUser = Admin):
     return [{"name": r.name, "description": r.description} for r in user_svc.ensure_roles(db).values()]
