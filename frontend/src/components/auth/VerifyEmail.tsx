@@ -43,8 +43,10 @@ export function VerifyEmail({ uid, email, send, check, compact = false }: {
   }
 
   useEffect(() => {
-    if (!shouldAutoSend(uid)) return;
-    const t = setTimeout(() => void sendNow(true), 0);
+    // Short delay: a sign-up that just sent the email records it first, so nothing is sent twice.
+    const t = setTimeout(() => {
+      if (shouldAutoSend(uid)) void sendNow(true);
+    }, 1500);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid]);

@@ -75,7 +75,11 @@ export function TotpSetup({ auth, user, issuer = "Handlooms", onEnrolled, onNeed
       setEnrolment(null);
       setStep("idle");
       setDone(`${name.trim() || "Authenticator"} added. You'll enter a code from it each time you sign in.`);
-      await onEnrolled?.();
+      try {
+        await onEnrolled?.();
+      } catch {
+        setError("Two-step login is on, but your session couldn't be refreshed. Sign out and sign in again.");
+      }
     } catch (err) {
       if ((err as { code?: string })?.code === "auth/requires-recent-login") {
         setStep("reauth");

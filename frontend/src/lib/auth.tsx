@@ -68,7 +68,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     try {
-      const token = await u.getIdToken();
+      // Verified since this token was issued (link opened elsewhere): use a fresh token with the new claim.
+      const stale = u.emailVerified && !(await u.getIdTokenResult()).claims.email_verified;
+      const token = await u.getIdToken(stale);
       const profile = await api<Me>("/auth/me", { token });
       setMe(profile);
       setProblem(null);

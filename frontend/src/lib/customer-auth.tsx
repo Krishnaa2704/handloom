@@ -222,7 +222,9 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
             uid.current = u.uid;
             queue.current = [{ type: "sync" }];
             try {
-              setProfile(await api<CustomerProfile>("/me/profile", { token: await u.getIdToken() }));
+              // Verified since this token was issued (e.g. link opened in another tab): get a fresh one first.
+              const stale = u.emailVerified && !(await u.getIdTokenResult()).claims.email_verified;
+              setProfile(await api<CustomerProfile>("/me/profile", { token: await u.getIdToken(stale) }));
             } catch {
               /* shown as "couldn't load" on the account pages; the sync below retries on its own */
             }
@@ -258,11 +260,11 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
     async register({ name, email: mail, password, consent }) {
       const mod = await loadFirebase();
       const cred = await mod.createUserWithEmailAndPassword(mod.customerAuth(), mail.trim(), password);
+      markVerificationSent(cred.user.uid);
       const token = await cred.user.getIdToken();
       setProfile(await api<CustomerProfile>("/me/profile", {
         method: "PATCH", token, body: { full_name: name.trim() || null, marketing_consent: consent },
       }));
-      markVerificationSent(cred.user.uid);
       mod.sendEmailVerification(cred.user).catch(() => undefined);
     },
     async resetPassword(mail) {

@@ -18,5 +18,8 @@ export function twoStepError(err: unknown): string {
     "auth/too-many-requests": "Too many attempts. Wait a few minutes and try again.",
     "auth/network-request-failed": "Can't reach the sign-in service. Check your connection and try again.",
   };
+  if (code === "auth/invalid-argument" && process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_URL) {
+    return "The local Firebase Auth emulator doesn't support authenticator apps (only SMS). Test two-step login against a real Firebase project.";
+  }
   return map[code] ?? ((err as Error)?.message || "Something went wrong. Try again.");
 }
