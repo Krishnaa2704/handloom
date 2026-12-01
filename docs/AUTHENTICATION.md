@@ -1,6 +1,6 @@
 # Authentication: zero-cost Firebase design
 
-**Status:** design approved for implementation, 30 November 2026. **Goal:** keep authentication free (Spark plan), with
+**Status:** implemented 1 December 2026 (see *Implementation* below); design approved 30 November 2026. **Goal:** keep authentication free (Spark plan), with
 mandatory two-step login for admins using an authenticator app (TOTP) instead of paid SMS.
 
 ## Verified facts (Firebase / Google Cloud documentation, read 30 Nov 2026)
@@ -47,4 +47,52 @@ mandatory two-step login for admins using an authenticator app (TOTP) instead of
   service-account key.
 - Spark limits above; beyond them the project needs the Blaze plan.
 - SMS two-step login is not offered (cost). The SMS code path in the staff console is removed to keep one method.
-- The local Firebase Auth emulator's TOTP support is limited; end-to-end checks of TOTP may need a real project.
+- The local Firebase Auth emulator has no TOTP support (checked: firebase-tools 15.30.1); real TOTP end-to-end checks need a real project.
+
+## Implementation (1 December 2026, branch `ws/j-auth`)
+
+| Piece | Where |
+|---|---|
+| Identity Toolkit REST client (service account, scope `cloud-platform`; emulator-aware base URL; 15 s timeout; errors never contain tokens or keys) | `backend/app/core/identity_toolkit.py` |
+| `enable_totp`: `PATCH /admin/v2/projects/{p}/config?updateMask=mfa`, keeps other provider configs, `state` and `enabledProviders` | same |
+| `list_user_factors`: `POST /v1/projects/{p}/accounts:lookup` `{"localId":[uid]}` → `mfaInfo[]` | same |
+| `reset_user_mfa`: `POST /v1/projects/{p}/accounts:update` `{"localId":uid,"mfa":{}}` (an empty `mfa` clears all enrollments, as the Admin SDKs send for `enrolledFactors: null`); the console path also revokes refresh tokens | same, `app/core/firebase.py` |
+| Owner CLIs: `python -m app.auth_setup enable-totp \| status`; `python -m app.reset_mfa --email ... [--yes]` (confirmation prompt, audit `user.mfa_reset` with `source: cli`) | `backend/app/auth_setup.py`, `backend/app/reset_mfa.py` |
+| `POST /admin/users/{id}/reset-mfa` → 204: admin with passed second factor; not yourself (`409 self_mfa_reset`); audit `user.mfa_reset` (`source: console`, factors removed); provider failure → `502 auth_provider_error` | `app/routers/admin.py`, `app/services/users.py` |
+| Admin routes need a verified email (`403 email_unverified`, checked before `mfa_required`). Workers and customers are not blocked by the backend | `app/core/security.py` |
+| `/auth/me` adds `email_verified` and `mfa_enrolled` (= the session passed a second factor: Firebase asks every enrolled user for it at each sign-in) | `app/routers/auth.py` |
+| TOTP enrolment (QR code from the `qrcode` package as a `data:` URL, manual key, factor name, "add a second authenticator", re-authentication with password for `auth/requires-recent-login`, also when the account already has a factor) | `frontend/src/components/auth/TotpSetup.tsx`, `frontend/src/lib/two-step.ts` |
+| TOTP sign-in, choosing among enrolled factors; accounts with only an old SMS factor are told to ask for a reset | `frontend/src/components/auth/TotpCodeForm.tsx` |
+| Verify-your-email state with throttled resend (60 s; automatic send at most every 6 h per account and browser) | `frontend/src/components/auth/VerifyEmail.tsx`, `frontend/src/lib/verify-email.ts` |
+| Staff: `/admin/login` (Forgot password?, TOTP step), `/admin/mfa` (verify email → set up / manage two-step), worker banner (dismiss = 14 days), Staff page *Reset two-step login* | `frontend/src/app/admin/**`, `frontend/src/components/admin/Shell.tsx` |
+| Customers: TOTP step on sign-in, verify-email panel on the overview, optional `/account/security` (loaded on demand) | `frontend/src/components/shop/AccountUI.tsx`, `frontend/src/app/(shop)/account/**` |
+
+Removed: the SMS / reCAPTCHA code path (phone enrolment, emulator SMS code helper) and the reCAPTCHA hosts in the CSP.
+Password reset answers with the same neutral message whether or not the email has an account.
+
+Local development: the Auth emulator does not support TOTP (firebase-tools 15.30.1 accepts only `phoneEnrollmentInfo`
+in `mfaEnrollment:start` and has no `/admin/v2/.../config` endpoint), so `backend/.env.example` and
+`docker-compose.yml` set `REQUIRE_ADMIN_MFA=false`. Deployed environments still refuse `false` without the waiver.
+
+### What was verified
+
+- Backend: full suite passes, including `tests/test_auth_mfa.py` (TOTP claim passes the admin check; no factor →
+  `mfa_required`; unverified admin → `email_unverified`; workers and customers unaffected; reset authorization, self
+  reset refused, audit row; REST request shapes, error messages without tokens, emulator base URL; both CLIs with a
+  fake transport).
+- Against the Firebase Auth emulator (firebase-tools 15.30.1) in Chromium with the API and Next.js dev server:
+  staff password reset (neutral message for known and unknown emails; reset email only for the existing account);
+  unverified admin → verify-email page, one automatic email, resend countdown, "not verified yet" before the link,
+  then the set-up page after opening the emulator's link; customer sign-up (exactly one verification email), panel
+  disappears after verification, profile shows verified; customer password reset; guests load no Firebase requests on
+  the home page; worker banner, dismissal and `/admin/mfa`; console *Reset two-step login* (confirmation, 204, factor
+  removed in the emulator, activity-log entry); `python -m app.reset_mfa` against the emulator (prompt cancel, reset,
+  nothing-to-reset, audit row); a worker with only an SMS factor sees the reset advice.
+- Simulated in the browser (Firebase responses for `mfaEnrollment:start/finalize`, `mfaSignIn:finalize` and token
+  refresh were mocked with Playwright, because the emulator has no TOTP): QR code and grouped key render, the SDK
+  sends `totpVerificationInfo` with the code and the display name, the factor list and "add a second authenticator"
+  appear, the API accepts a token with `sign_in_second_factor: "totp"` (console opens; the same account without it
+  gets `mfa_required`), sign-in with two factors lets the person choose one and sends its enrollment ID; a wrong code
+  shows a clear message.
+- **Not verified (needs a real Firebase project):** `enable-totp` / `status` against the live config API, real TOTP
+  enrolment and sign-in with an authenticator app, the live `accounts:update` reset, and real email delivery.

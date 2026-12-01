@@ -34,14 +34,14 @@ BACKEND = os.path.dirname(os.path.dirname(__file__))
 
 
 class FakeVerifier:
-    """Tokens look like 'uid' or 'uid+mfa'."""
+    """Tokens look like 'uid', 'uid+mfa' (passed TOTP) or with '+unverified' (email not verified)."""
 
     def verify(self, token: str) -> VerifiedToken:
         if not token or token == "bad":
             raise InvalidToken("bad token")
-        uid, _, flag = token.partition("+")
-        return VerifiedToken(uid=uid, email=None, email_verified=False,
-                             second_factor="phone" if flag == "mfa" else None, claims={})
+        uid, *flags = token.split("+")
+        return VerifiedToken(uid=uid, email=None, email_verified="unverified" not in flags,
+                             second_factor="totp" if "mfa" in flags else None, claims={})
 
 
 @pytest.fixture(scope="session", autouse=True)

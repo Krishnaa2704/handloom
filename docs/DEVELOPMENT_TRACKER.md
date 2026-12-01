@@ -28,10 +28,10 @@ Every agent updates this file after each completed module. Newest entries go at 
 
 ## Next tasks (in priority order)
 
-1. **Owner: create accounts and go live** following `docs/DEPLOYMENT_GUIDE.md` (Neon, Cloudinary, Firebase on the
-   Blaze plan with a budget alert for SMS two-step login, Render, Cloudflare). Never put secrets in GitHub.
-2. **Verify on the real services**: Cloudinary authenticated delivery on the free plan, Neon connection, Firebase SMS
-   two-step login, `TRUSTED_PROXY_HOPS`, Cloudflare Worker CPU limits (error 1102 means Workers Paid is needed).
+1. **Owner: create accounts and go live** following `docs/DEPLOYMENT_GUIDE.md` (Neon, Cloudinary, Firebase on Spark
+   with Identity Platform and `python -m app.auth_setup enable-totp`, Render, Cloudflare). Never put secrets in GitHub.
+2. **Verify on the real services**: Cloudinary authenticated delivery on the free plan, Neon connection, Firebase
+   authenticator-app two-step login (enrol, sign in, reset), `TRUSTED_PROXY_HOPS`, Cloudflare Worker CPU limits (error 1102 means Workers Paid is needed).
 3. **Pilot** with 50–100 listings, the admin and 3–5 workers on real phones and slow networks; log every issue here.
 4. Replace placeholder sample photos; review policy texts (`frontend/src/content/policies.ts`, then
    `POLICIES_REVIEWED=true`).
@@ -39,6 +39,22 @@ Every agent updates this file after each completed module. Newest entries go at 
 6. Later: premium UI redesign with real photos; AI photography and WhatsApp integrations (owner will choose providers).
 
 ## Log
+
+### 2026-12-01 · Claude agent J · Zero-cost authentication: authenticator-app two-step login (branch `ws/j-auth`)
+
+- Implements `docs/AUTHENTICATION.md`: Firebase Authentication with Identity Platform on Spark, TOTP two-step login
+  (mandatory for admins, recommended for workers, optional for customers), email verification, password reset,
+  recovery (second authenticator, admin reset, owner CLI). SMS/reCAPTCHA path removed.
+- Backend: `app/core/identity_toolkit.py`, `app/auth_setup.py`, `app/reset_mfa.py`, `POST /admin/users/{id}/reset-mfa`,
+  `/auth/me` `email_verified` + `mfa_enrolled`, admin routes need a verified email; tests `tests/test_auth_mfa.py`
+  (conftest `FakeVerifier` now issues verified, `totp` tokens; `+unverified` flag).
+- Frontend: `src/lib/two-step.ts`, `src/components/auth/*`, `/admin/login`, `/admin/mfa`, worker banner, Staff page
+  reset button, customer sign-in TOTP step, verify-email panel, `/account/security`; `qrcode` dependency.
+- Local development runs with `REQUIRE_ADMIN_MFA=false` (the emulator has no TOTP); production keeps `true`, no waiver.
+- Docs: `AUTHENTICATION.md` (implementation, what was verified), `DEPLOYMENT_GUIDE.md` step 3/4/6, README, `render.yaml`.
+- Verified: backend suite, frontend lint/typecheck/build/unit tests, emulator browser checks; TOTP itself only with
+  mocked Firebase responses. **Blocker for go-live:** run `python -m app.auth_setup enable-totp` on the real project and
+  check real enrolment/sign-in once (cannot be done locally).
 
 ### 2026-11-30 · Claude (integrator) · Live-readiness packages merged
 

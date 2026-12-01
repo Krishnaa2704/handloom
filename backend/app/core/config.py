@@ -62,9 +62,10 @@ class Settings(BaseSettings):
     # without files. Takes precedence over the file. Never logged.
     firebase_service_account_json: str | None = Field(default=None, repr=False)
     require_admin_mfa: bool = True
+    # Admins sign in with an authenticator-app code (TOTP, free on Firebase's Spark plan).
     # Deployed environments refuse REQUIRE_ADMIN_MFA=false unless the owner explicitly accepts the
-    # risk for a pilot by setting ADMIN_MFA_WAIVER to exactly ADMIN_MFA_WAIVER_VALUE (e.g. while SMS
-    # codes are unavailable on Firebase's free plan). Logged as a warning on every start.
+    # risk by setting ADMIN_MFA_WAIVER to exactly ADMIN_MFA_WAIVER_VALUE (emergency only; not needed
+    # with authenticator apps). Logged as a warning on every start.
     admin_mfa_waiver: str | None = None
 
     # --- Demo bootstrap (development only) ---
@@ -248,7 +249,8 @@ def deployment_problems(s: Settings) -> list[str]:
     if not s.require_admin_mfa and s.admin_mfa_waiver != ADMIN_MFA_WAIVER_VALUE:
         problems.append(
             "REQUIRE_ADMIN_MFA must be true: admin accounts need two-step verification "
-            f"(for a pilot without SMS codes, set ADMIN_MFA_WAIVER={ADMIN_MFA_WAIVER_VALUE} to accept the risk)"
+            "with an authenticator app; enable it once with `python -m app.auth_setup enable-totp` "
+            f"(emergency only: ADMIN_MFA_WAIVER={ADMIN_MFA_WAIVER_VALUE} accepts the risk)"
         )
     if s.sql_echo:
         problems.append("SQL_ECHO must be false: it writes query parameters (customer details) to the logs")
@@ -277,8 +279,8 @@ def deployment_warnings(s: Settings) -> list[str]:
     warnings: list[str] = []
     if not s.require_admin_mfa:
         warnings.append(
-            "Admin two-step verification is OFF (ADMIN_MFA_WAIVER pilot setting): a leaked admin password gives "
-            "full access. Turn REQUIRE_ADMIN_MFA back on before the full launch."
+            "Admin two-step verification is OFF (ADMIN_MFA_WAIVER): a leaked admin password gives full access. "
+            "Set REQUIRE_ADMIN_MFA=true; admins use an authenticator app (docs/AUTHENTICATION.md)."
         )
     if s.storage_backend == "local":
         warnings.append(

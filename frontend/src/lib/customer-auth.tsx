@@ -9,10 +9,13 @@
  * server. The sync state is shown honestly; nothing claims "saved to your account" until
  * the server has confirmed it.
  */
+import type { Auth, User } from "firebase/auth";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, ApiError, type RequestOptions } from "./api";
 import type { CustomerProfile, CustomerWishlist } from "./customer-types";
+import type { MfaChallenge } from "./two-step";
+import { markVerificationSent } from "./verify-email";
 import { currentWishlist, onWishlistOp, replaceWishlist, type WishItem, type WishOp } from "./wishlist";
 
 type FirebaseModule = typeof import("./customer-firebase");
@@ -22,12 +25,19 @@ export type SyncState = { state: "idle" | "syncing" | "synced" | "error"; messag
 type CustomerCtx = {
   status: Status;
   email: string | null;
+  uid: string | null;
+  emailVerified: boolean;
   profile: CustomerProfile | null;
   sync: SyncState;
-  signIn: (email: string, password: string) => Promise<void>;
+  /** Resolves with a challenge when the account has two-step login turned on. */
+  signIn: (email: string, password: string) => Promise<{ mfa?: MfaChallenge }>;
   register: (data: { name: string; email: string; password: string; consent: boolean }) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   sendVerification: () => Promise<void>;
+  /** Reload the account after the verification link was opened; true once verified. */
+  checkVerified: () => Promise<boolean>;
+  /** Firebase Auth and the signed-in user, for the optional two-step setup (account page only). */
+  firebaseUser: () => Promise<{ auth: Auth; user: User } | null>;
   signOut: () => Promise<void>;
   /** A fresh ID token, or null for guests. */
   getToken: () => Promise<string | null>;
@@ -66,6 +76,7 @@ export function friendlyCustomerError(err: unknown): string {
     "auth/user-disabled": "This account has been disabled. Contact us for help.",
     "auth/too-many-requests": "Too many attempts. Wait a few minutes and try again.",
     "auth/network-request-failed": "Can't reach the sign-in service. Check your connection and try again.",
+    "auth/invalid-verification-code": "That code is wrong or has expired. Enter the current code from your app.",
   };
   if (map[code]) return map[code];
   if (err instanceof ApiError) return err.message;
@@ -77,10 +88,11 @@ const toItem = (p: CustomerWishlist["items"][number]): WishItem => ({
 });
 
 const GUEST: CustomerCtx = {
-  status: "signed_out", email: null, profile: null, sync: { state: "idle" },
+  status: "signed_out", email: null, uid: null, emailVerified: false, profile: null, sync: { state: "idle" },
   signIn: async () => { throw new Error("Account sign-in is not available here."); },
   register: async () => { throw new Error("Account sign-in is not available here."); },
   resetPassword: async () => {}, sendVerification: async () => {}, signOut: async () => {},
+  checkVerified: async () => false, firebaseUser: async () => null,
   getToken: async () => null,
   call: (path, opts) => api(path, opts),
   setProfile: () => {},
@@ -93,6 +105,8 @@ type QueuedOp = WishOp | { type: "sync" };
 export function CustomerProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<Status>("loading");
   const [email, setEmail] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [emailVerified, setEmailVerified] = useState(false);
   const [profile, setProfile] = useState<CustomerProfile | null>(null);
   const [sync, setSync] = useState<SyncState>({ state: "idle" });
   const fb = useRef<FirebaseModule | null>(null);
@@ -192,6 +206,8 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
             queue.current = [];
             store(SESSION_FLAG, null);
             setEmail(null);
+            setUserId(null);
+            setEmailVerified(false);
             setProfile(null);
             setSync({ state: "idle" });
             setStatus("signed_out");
@@ -199,12 +215,16 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
           }
           store(SESSION_FLAG, "1");
           setEmail(u.email);
+          setUserId(u.uid);
+          setEmailVerified(u.emailVerified);
           setStatus("signed_in");
           if (uid.current !== u.uid) {
             uid.current = u.uid;
             queue.current = [{ type: "sync" }];
             try {
-              setProfile(await api<CustomerProfile>("/me/profile", { token: await u.getIdToken() }));
+              // Verified since this token was issued (e.g. link opened in another tab): get a fresh one first.
+              const stale = u.emailVerified && !(await u.getIdTokenResult()).claims.email_verified;
+              setProfile(await api<CustomerProfile>("/me/profile", { token: await u.getIdToken(stale) }));
             } catch {
               /* shown as "couldn't load" on the account pages; the sync below retries on its own */
             }
@@ -225,14 +245,22 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
   }, [loadFirebase]);
 
   const value = useMemo<CustomerCtx>(() => ({
-    status, email, profile, sync, getToken, call, setProfile,
+    status, email, uid: userId, emailVerified, profile, sync, getToken, call, setProfile,
     async signIn(mail, password) {
       const mod = await loadFirebase();
-      await mod.signInWithEmailAndPassword(mod.customerAuth(), mail.trim(), password);
+      try {
+        await mod.signInWithEmailAndPassword(mod.customerAuth(), mail.trim(), password);
+        return {};
+      } catch (err) {
+        const mfa = mod.mfaChallenge(mod.customerAuth(), err);
+        if (mfa) return { mfa };
+        throw err;
+      }
     },
     async register({ name, email: mail, password, consent }) {
       const mod = await loadFirebase();
       const cred = await mod.createUserWithEmailAndPassword(mod.customerAuth(), mail.trim(), password);
+      markVerificationSent(cred.user.uid);
       const token = await cred.user.getIdToken();
       setProfile(await api<CustomerProfile>("/me/profile", {
         method: "PATCH", token, body: { full_name: name.trim() || null, marketing_consent: consent },
@@ -241,7 +269,29 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
     },
     async resetPassword(mail) {
       const mod = await loadFirebase();
-      await mod.sendPasswordResetEmail(mod.customerAuth(), mail.trim());
+      try {
+        await mod.sendPasswordResetEmail(mod.customerAuth(), mail.trim());
+      } catch (err) {
+        // Neutral answer either way: never reveal whether an account exists for this email.
+        if ((err as { code?: string }).code !== "auth/user-not-found") throw err;
+      }
+    },
+    async checkVerified() {
+      const mod = await loadFirebase();
+      const u = mod.customerAuth().currentUser;
+      if (!u) return false;
+      await u.reload();
+      setEmailVerified(u.emailVerified);
+      if (!u.emailVerified) return false;
+      const token = await u.getIdToken(true);
+      // The API copies the verified flag from the new token into the customer record.
+      setProfile(await api<CustomerProfile>("/me/profile", { token }));
+      return true;
+    },
+    async firebaseUser() {
+      const mod = await loadFirebase();
+      const auth = mod.customerAuth();
+      return auth.currentUser ? { auth, user: auth.currentUser } : null;
     },
     async sendVerification() {
       const mod = await loadFirebase();
@@ -256,7 +306,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       replaceWishlist([]);
       if (owner) store(BASELINE(owner), null);
     },
-  }), [status, email, profile, sync, getToken, call, loadFirebase]);
+  }), [status, email, userId, emailVerified, profile, sync, getToken, call, loadFirebase]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -21,6 +21,8 @@ class MeOut(BaseModel):
     is_worker: bool
     mfa_passed: bool
     mfa_required: bool
+    mfa_enrolled: bool
+    email_verified: bool
 
 
 class StaffOut(BaseModel):

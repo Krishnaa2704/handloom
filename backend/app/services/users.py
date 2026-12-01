@@ -106,6 +106,25 @@ def update_staff(db: Session, user_id: int, data: StaffUpdate, actor: CurrentUse
     return user
 
 
+def reset_staff_mfa(db: Session, user_id: int, actor: CurrentUser, request: Request) -> None:
+    """Remove all second factors of another staff member and sign them out everywhere."""
+    user = db.get(User, user_id)
+    if user is None:
+        raise not_found("Staff member")
+    if user.id == actor.id:
+        raise AppError(409, "self_mfa_reset", "You can't reset your own two-step login; ask another admin")
+    if not user.firebase_uid:
+        raise AppError(409, "no_login", "This staff member has no login yet")
+    try:
+        removed = accounts.reset_mfa(user.firebase_uid)
+    except Exception as exc:
+        logger.warning("Two-step login reset failed: %s", exc)
+        raise AppError(502, "auth_provider_error", "Couldn't reset two-step login in Firebase. Try again later.")
+    audit.record(db, actor_id=actor.id, action="user.mfa_reset", entity_type="user", entity_id=user.id,
+                 details={"email": user.email, "factors_removed": removed, "source": "console"}, request=request)
+    db.commit()
+
+
 DEMO_UIDS = {"admin": "demo-admin-uid", "worker": "demo-worker-uid"}
 
 
